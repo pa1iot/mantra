@@ -1,6 +1,7 @@
 //! Telugu speech to text on this computer, with AI4Bharat's IndicConformer.
 //! Whisper's small model cannot follow Telugu; this one was trained on it.
 use std::path::Path;
+use std::sync::OnceLock;
 
 use ort::session::{Session, builder::GraphOptimizationLevel};
 use ort::value::TensorRef;
@@ -22,8 +23,13 @@ impl Telugu {
         let pieces = std::fs::read_to_string(vocab).map_err(|e| bad(&e))?;
         // Each line is "piece number", in order; the last one is the blank.
         let pieces = pieces.lines().filter_map(|l| Some(l.rsplit_once(' ')?.0.replace('▁', " "))).collect();
-        let env = ort::init_from(runtime).map_err(|e| bad(&e))?.with_telemetry(false).build().map_err(|e| bad(&e))?;
-        let session = Session::builder(&env)
+        // Only one may ever be made, and the model is loaded again after a language change or a failure.
+        static ENV: OnceLock<ort::environment::Environment> = OnceLock::new();
+        if ENV.get().is_none() {
+            let env = ort::init_from(runtime).map_err(|e| bad(&e))?.with_telemetry(false).build().map_err(|e| bad(&e))?;
+            let _ = ENV.set(env);
+        }
+        let session = Session::builder(ENV.get().unwrap())
             .and_then(|b| Ok(b.with_optimization_level(GraphOptimizationLevel::Level3)?))
             .and_then(|b| Ok(b.with_intra_threads(4)?))
             .and_then(|mut b| b.commit_from_file(model))
@@ -157,7 +163,12 @@ mod tests {
         let folder = |name| std::path::PathBuf::from(std::env::var(name).unwrap());
         let ear = folder("MANTRA_EAR");
         let begin = std::time::Instant::now();
-        let mut telugu = Telugu::load(&ear.join("onnxruntime-1.32.0/onnxruntime/capi/onnxruntime.dll"), &ear.join("model.int8.onnx"), &ear.join("vocab.txt")).unwrap();
+        let load = || {
+            let runtime = ear.join("onnxruntime-1.32.0/onnxruntime/capi/onnxruntime.dll");
+            Telugu::load(&runtime, &ear.join("model.int8.onnx"), &ear.join("vocab.txt")).unwrap()
+        };
+        drop(load());
+        let mut telugu = load(); // again, as after a language change
         println!("loaded in {:?}", begin.elapsed());
         let mut files: Vec<_> = std::fs::read_dir(folder("MANTRA_WAVS")).unwrap().flatten().map(|e| e.path()).collect();
         files.sort();
