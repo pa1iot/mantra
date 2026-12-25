@@ -53,14 +53,14 @@ const words = {
 te:{idle:"సిద్ధంగా ఉంది",working:"పని చేస్తున్నాను…",listening:"వింటున్నాను…",transcribing:"మాటలను రాస్తున్నాను…",signing_in:"బ్రౌజర్‌లో లాగిన్ పూర్తి చేయండి…",downloading:"వాయిస్ డౌన్‌లోడ్ అవుతోంది",
 stop:"ఆపు (Esc)",sign_in:"Continue with ChatGPT",sign_out:"సైన్ అవుట్",signed_out:"లాగిన్ కాలేదు",save:"సేవ్",key_new:"DeepSeek API key",key_saved:"key సేవ్ అయింది (మార్చాలంటే కొత్తది రాయండి)",
 talk:"🎙️ నొక్కి పట్టుకుని మాట్లాడండి",install:"🎙️ వాయిస్ సెటప్: Whisper డౌన్‌లోడ్ (200 MB)",ask:"ఏం చేయాలో రాయండి",send:"చేయి",yes:"అనుమతించు",no:"వద్దు",
-privacy:"పని చేసేటప్పుడు మీ స్క్రీన్ ఫోటోలు {0}కు వెళ్తాయి. రహస్య విండోలను ముందే మూసేయండి. మీ గొంతు కంప్యూటర్‌లోనే ఉంటుంది.",
-stopped:"ఆపేశాను.",nothing_heard:"ఏమీ వినపడలేదు. మళ్ళీ చెప్పండి.",need_key:"ముందు DeepSeek API key ఇవ్వండి.",need_sign_in:"ముందు ChatGPTతో లాగిన్ అవ్వండి.",need_voice:"ముందు వాయిస్ సెటప్ చేయండి.",
+privacy:"⚡ యాప్ తెరవడం, స్క్రోల్ లాంటివి ఆఫ్‌లైన్. మిగతా పనుల్లో స్క్రీన్ ఫోటోలు {0}కు వెళ్తాయి. రహస్య విండోలను ముందే మూసేయండి. మీ గొంతు కంప్యూటర్‌లోనే ఉంటుంది.",
+done_offline:"⚡ చేశాను (AI లేకుండా)",stopped:"ఆపేశాను.",nothing_heard:"ఏమీ వినపడలేదు. మళ్ళీ చెప్పండి.",need_key:"ముందు DeepSeek API key ఇవ్వండి.",need_sign_in:"ముందు ChatGPTతో లాగిన్ అవ్వండి.",need_voice:"ముందు వాయిస్ సెటప్ చేయండి.",
 risky_click:"దీన్ని నొక్కమంటారా?",unknown_click:"ఇక్కడ ఏముందో Windows చెప్పలేకపోయింది. నొక్కమంటారా?",unknown_field:"ఇది ఎక్కడ టైప్ అవుతుందో ఖచ్చితంగా తెలియదు. టైప్ చేయమంటారా?",type_enter:"ఇందులో Enter లేదా Tab ఉంది, పంపబడవచ్చు. టైప్ చేయమంటారా?",type_shell:"ఇది కమాండ్ విండో. టైప్ చేయమంటారా?",keys:"ఈ కీలు నొక్కమంటారా?",open_shell:"ఈ సిస్టమ్ యాప్ తెరవమంటారా?",long_url:"ఈ పొడవైన లింక్ తెరవమంటారా?"},
 en:{idle:"Ready",working:"Working…",listening:"Listening…",transcribing:"Writing down what you said…",signing_in:"Finish signing in in your browser…",downloading:"Downloading voice",
 stop:"Stop (Esc)",sign_in:"Continue with ChatGPT",sign_out:"Sign out",signed_out:"Not signed in",save:"Save",key_new:"DeepSeek API key",key_saved:"Key saved (type a new one to change it)",
 talk:"🎙️ Hold to talk",install:"🎙️ Set up voice: download Whisper (200 MB)",ask:"Type what to do",send:"Do it",yes:"Allow",no:"No",
-privacy:"While working, pictures of your screen go to {0}. Close private windows first. Your voice stays on this computer.",
-stopped:"Stopped.",nothing_heard:"I heard nothing. Please say it again.",need_key:"Add a DeepSeek API key first.",need_sign_in:"Continue with ChatGPT first.",need_voice:"Set up voice first.",
+privacy:"⚡ Opening apps, scrolling and similar stay offline. Other tasks send pictures of your screen to {0}. Close private windows first. Your voice stays on this computer.",
+done_offline:"⚡ Done (without AI)",stopped:"Stopped.",nothing_heard:"I heard nothing. Please say it again.",need_key:"Add a DeepSeek API key first.",need_sign_in:"Continue with ChatGPT first.",need_voice:"Set up voice first.",
 risky_click:"Click this?",unknown_click:"Windows cannot tell what is here. Click it?",unknown_field:"It is not certain where this will be typed. Type it?",type_enter:"This includes Enter or Tab and may send something. Type it?",type_shell:"This is a command window. Type it?",keys:"Press these keys?",open_shell:"Open this system app?",long_url:"Open this long address?"}};
 const $ = id => document.getElementById(id);
 const state = {phase:"idle",provider:"chatgpt",models:[]};

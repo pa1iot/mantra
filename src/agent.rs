@@ -2,6 +2,7 @@
 use serde_json::{Value, json};
 
 use crate::desktop::{Control, Desktop};
+use crate::instant::{self, Instant};
 use crate::model::{self, Provider};
 use crate::safety::{self, Action, Verdict};
 
@@ -50,6 +51,28 @@ pub fn run(link: &Link, desk: &mut Desktop, ctl: &Control, task: &str, ui: &dyn 
         }
     }
     Err("That took too many steps, so I stopped.".into())
+}
+
+/// Runs a simple command without any AI. False means it needs one.
+pub fn offline(desk: &mut Desktop, ctl: &Control, task: &str, ui: &dyn Fn(Value)) -> Result<bool, String> {
+    let Some(command) = instant::parse(task) else { return Ok(false) };
+    if let Instant::Open(name) = &command
+        && !desk.installed(name)?
+    {
+        return Ok(false);
+    }
+    desk.refocus();
+    desk.look()?; // only to know where the active window is; the picture is dropped here
+    let action = match command {
+        Instant::Do(action) => action,
+        Instant::Open(name) => Action::OpenApp(name),
+        Instant::Scroll(amount) => {
+            let (x, y) = desk.middle()?;
+            Action::Scroll { x, y, amount }
+        }
+    };
+    attempt(desk, ctl, &action, ui)?;
+    Ok(true)
 }
 
 fn step(desk: &mut Desktop, ctl: &Control, call: &Value, ui: &dyn Fn(Value)) -> Result<Value, String> {
@@ -241,5 +264,23 @@ mod tests {
         ctl.end();
         let _ = child.kill();
         let _ = child.wait();
+    }
+
+    /// Opens Calculator without AI and closes it again.
+    #[test]
+    #[ignore]
+    fn live_offline() {
+        let uia = uiautomation::UIAutomation::new().unwrap();
+        let window = |ms| uia.create_matcher().depth(2).name("Calculator").timeout(ms).find_first();
+        assert!(window(500).is_err(), "close Calculator first");
+        let ctl = Control::start();
+        ctl.begin();
+        let mut desk = Desktop::new(ctl.clone()).unwrap();
+        assert!(!offline(&mut desk, &ctl, "what is on my screen", &|_| {}).unwrap());
+        assert!(!offline(&mut desk, &ctl, "open notepad and write hello", &|_| {}).unwrap());
+        assert!(offline(&mut desk, &ctl, "కాలిక్యులేటర్ తెరువు", &|_| {}).unwrap());
+        let calculator = window(8000).unwrap();
+        ctl.end();
+        calculator.get_pattern::<uiautomation::patterns::UIWindowPattern>().unwrap().close().unwrap();
     }
 }

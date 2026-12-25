@@ -17,6 +17,8 @@ use crate::store;
 
 const RATE: u32 = 16_000;
 const MAX_SECONDS: u64 = 60;
+/// Shows Whisper the script to write in. Deliberately not a command, in case it is echoed back.
+const TELUGU_HINT: &str = "ఇది తెలుగు సంభాషణ. నేను తెలుగులో మాట్లాడుతున్నాను.";
 
 struct Download {
     url: &'static str,
@@ -217,6 +219,7 @@ fn whisper(program: &Path, model: &Path, file: &Path, language: &str, stop: &Ato
         .arg("-m").arg(model)
         .arg("-f").arg(file)
         .args(["-l", language, "-nt", "-np"])
+        .args(if language == "te" { &["--prompt", TELUGU_HINT][..] } else { &[] })
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .creation_flags(NO_WINDOW)
@@ -235,7 +238,38 @@ fn whisper(program: &Path, model: &Path, file: &Path, language: &str, stop: &Ato
     if !out.status.success() {
         return Err(format!("Whisper failed ({}).", out.status));
     }
-    Ok(clean(&String::from_utf8_lossy(&out.stdout)))
+    let text = clean(&String::from_utf8_lossy(&out.stdout));
+    if language != "te" {
+        return Ok(text);
+    }
+    let text = telugu_script(&text);
+    Ok(if TELUGU_HINT.contains(&text) { String::new() } else { text })
+}
+
+/// The small model often writes Telugu speech in Hindi letters. Both alphabets sit in the same
+/// order in Unicode, 0x300 apart, so the sounds can be put back into Telugu letters.
+fn telugu_script(text: &str) -> String {
+    text.chars()
+        .filter(|c| *c != '\u{93c}') // the dot under Hindi letters has no Telugu twin
+        .map(|c| match c {
+            '।' | '॥' => '.',
+            'ऍ' => 'ఎ',
+            'ऑ' => 'ఒ',
+            'ॅ' => 'ె',
+            'ॉ' => 'ొ',
+            '\u{929}' => 'న',
+            '\u{958}' => 'క',
+            '\u{959}' => 'ఖ',
+            '\u{95a}' => 'గ',
+            '\u{95b}' => 'జ',
+            '\u{95c}' => 'డ',
+            '\u{95d}' => 'ఢ',
+            '\u{95e}' => 'ఫ',
+            '\u{95f}' => 'య',
+            '\u{901}'..='\u{94d}' | '\u{966}'..='\u{96f}' => char::from_u32(c as u32 + 0x300).unwrap_or(c),
+            c => c,
+        })
+        .collect()
 }
 
 /// Whisper writes sounds as [MUSIC] or (noise); those are not commands.
@@ -264,6 +298,13 @@ mod tests {
         assert!(resample(&[], 48_000).is_empty());
         let w = wav(&[0.0, 1.0]);
         assert_eq!((w.len(), &w[..4], &w[36..40]), (48, &b"RIFF"[..], &b"data"[..]));
+    }
+
+    #[test]
+    fn hindi_letters_become_telugu() {
+        assert_eq!(telugu_script("नोटपैड तेरुवु।"), "నోటపైడ తేరువు.");
+        assert_eq!(telugu_script("फ़ाइल ज़ूम open"), "ఫాఇల జూమ open");
+        assert_eq!(telugu_script("తెలుగు"), "తెలుగు");
     }
 
     #[test]

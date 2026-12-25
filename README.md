@@ -14,6 +14,10 @@ The first time, press *Set up voice* to download whisper.cpp and its small model
 
 To stop: **Esc**, the Stop button, the talk shortcut, or just move the mouse.
 
+Simple commands run without AI, sign-in or internet: *open Notepad*, *scroll down*, *go back*, *new tab*, *copy*,
+*undo*, *refresh*, *switch window*, and the same in Telugu. The list is in `src/instant.rs`.
+Everything else needs one of the AI services above.
+
 ## Safety
 
 - The app asks before clicks that look like send, delete, pay, install, close and similar, before Enter and
@@ -22,7 +26,7 @@ To stop: **Esc**, the Stop button, the talk shortcut, or just move the mouse.
 - It never types into password fields.
 - The check is a word list (English and some Telugu). A risky button in another language, or with a harmless
   name, can get through. Watch it work.
-- Screenshots go to the AI service you chose while a command runs. Close private windows first.
+- Screenshots go to the AI service you chose while a command that needs AI runs. Close private windows first.
   Voice is transcribed on this computer and the recording is deleted.
 - The sign-in and API key are encrypted for your Windows user (DPAPI) in `%LOCALAPPDATA%\mantra`.
 

@@ -3,6 +3,7 @@
 mod agent;
 mod auth;
 mod desktop;
+mod instant;
 mod model;
 mod safety;
 mod store;
@@ -100,6 +101,11 @@ impl Worker {
             return Err("nothing_heard".into());
         }
         self.show(json!({"log":{"who":"you","text":text},"phase":"working"}));
+        let mut desk = Desktop::new(self.ctl.clone())?;
+        if agent::offline(&mut desk, &self.ctl, text, &|v| self.show(v))? {
+            self.show(json!({"log":{"who":"ai","text":"done_offline"}}));
+            return Ok(());
+        }
         let (token, model) = match self.prefs.provider {
             Provider::DeepSeek => (self.key.clone().ok_or("need_key")?, model::DEEPSEEK_MODEL.to_string()),
             Provider::ChatGpt => {
@@ -113,7 +119,6 @@ impl Worker {
             }
         };
         let link = agent::Link { provider: self.prefs.provider, token: &token, model: &model };
-        let mut desk = Desktop::new(self.ctl.clone())?;
         let answer = agent::run(&link, &mut desk, &self.ctl, text, &|v| self.show(v))?;
         self.show(json!({"log":{"who":"ai","text":answer}}));
         Ok(())

@@ -227,6 +227,24 @@ impl Desktop {
         Ok((format!("data:image/jpeg;base64,{}", BASE64_STANDARD.encode(jpeg)), width, height))
     }
 
+    /// The app's exact Start menu name, if it is installed.
+    pub fn installed(&mut self, name: &str) -> Result<bool, String> {
+        if self.apps.is_empty() {
+            self.apps = installed_apps()?;
+        }
+        Ok(self.apps.iter().any(|(n, _)| n.to_lowercase() == name))
+    }
+
+    /// The middle of the active window, in screenshot pixels.
+    pub fn middle(&self) -> Result<(f64, f64), String> {
+        let shot = self.shot.as_ref().ok_or("Take a screenshot first.")?;
+        let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        // SAFETY: valid out pointer; a stale handle leaves the rectangle empty.
+        unsafe { GetWindowRect(shot.window as HWND, &mut r) };
+        let at = |a: i32, b: i32, origin: i32| ((a + b) / 2 - origin) as f64 / shot.scale;
+        Ok((at(r.left, r.right, shot.left), at(r.top, r.bottom, shot.top)))
+    }
+
     /// Where the action would land, as Windows reports it.
     pub fn place(&self, action: &Action) -> Result<Place, String> {
         let shot = self.shot.as_ref().ok_or("Take a screenshot first.")?;
