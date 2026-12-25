@@ -11,7 +11,6 @@ Control a Windows 11 desktop by voice or text, in Telugu or English. Written in 
 Get `mantra.exe` from the [releases page](../../releases). There is nothing to install. It is a first, early version.
 
 - The file is not signed, so Windows may warn about an unknown publisher. Compare its SHA-256 with the one on the release page.
-- Voice needs Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe). Many computers have it already.
 
 ## Use
 
@@ -57,6 +56,8 @@ Mac and Linux: replace `src/desktop.rs`, `src/store.rs`, the downloads and proce
 The code is our own. These MIT and Apache-2.0 projects taught us what matters in an app like this:
 [Freefall](https://github.com/walidboulanouar/freefall), [Opensky](https://github.com/saadkamal/opensky),
 [DeskDive](https://github.com/lymvista/DeskDive).
+
+`assets/runtime` holds unmodified files of the Microsoft Visual C++ runtime, under Microsoft's terms, not the MIT licence.
 
 Downloaded at setup, each under its own licence:
 [IndicConformer](https://huggingface.co/ai4bharat/indicconformer_stt_te_hybrid_ctc_rnnt_large) Telugu speech recognition by

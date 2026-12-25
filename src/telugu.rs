@@ -1,11 +1,13 @@
 //! Telugu speech to text on this computer, with AI4Bharat's IndicConformer.
 //! Whisper's small model cannot follow Telugu; this one was trained on it.
+use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use std::sync::OnceLock;
 
 use ort::session::{Session, builder::GraphOptimizationLevel};
 use ort::value::TensorRef;
 use realfft::RealFftPlanner;
+use windows_sys::Win32::System::LibraryLoader::{LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
 
 const FFT: usize = 512;
 const WINDOW: usize = 400;
@@ -26,6 +28,10 @@ impl Telugu {
         // Only one may ever be made, and the model is loaded again after a language change or a failure.
         static ENV: OnceLock<ort::environment::Environment> = OnceLock::new();
         if ENV.get().is_none() {
+            let wide: Vec<u16> = runtime.as_os_str().encode_wide().chain([0]).collect();
+            // Loaded first with its own folder searched for what it needs; ort would look only in the system's.
+            // SAFETY: a valid, zero-ended path. On failure the next line reports it.
+            unsafe { LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH) };
             let env = ort::init_from(runtime).map_err(|e| bad(&e))?.with_telemetry(false).build().map_err(|e| bad(&e))?;
             let _ = ENV.set(env);
         }

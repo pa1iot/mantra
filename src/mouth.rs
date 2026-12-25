@@ -57,7 +57,7 @@ impl Mouth {
             return Err("need_voice".into());
         }
         let d = voice::dir()?;
-        let program = voice::find(&d.join(PIPER), "piper.exe").ok_or("piper.exe is missing.")?;
+        let program = voice::program(&d.join(PIPER), "piper.exe")?;
         let mut child = Command::new(program)
             .current_dir(d) // relative names work for every Windows user name
             .args(["--model", if man { MAN } else { WOMAN }, "--output_dir", "."])

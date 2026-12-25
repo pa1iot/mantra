@@ -146,11 +146,30 @@ pub fn dir() -> Result<PathBuf, String> {
     Ok(d)
 }
 
-pub fn find(dir: &Path, name: &str) -> Option<PathBuf> {
+fn find(dir: &Path, name: &str) -> Option<PathBuf> {
     fs::read_dir(dir).ok()?.flatten().find_map(|e| {
         let p = e.path();
         if p.is_dir() { find(&p, name) } else { (p.file_name()? == name).then_some(p) }
     })
+}
+
+macro_rules! runtime {
+    ($($name:literal),*) => { [$(($name, include_bytes!(concat!("../assets/runtime/", $name)) as &[u8])),*] };
+}
+/// Microsoft's C++ runtime. The voice programs need it and many computers do not have it.
+const RUNTIME: [(&str, &[u8]); 5] =
+    runtime!["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll"];
+
+/// A downloaded program or library, with the runtime beside it, where Windows looks first.
+pub fn program(folder: &Path, name: &str) -> Result<PathBuf, String> {
+    let path = find(folder, name).ok_or(format!("{name} is missing."))?;
+    for (file, bytes) in RUNTIME {
+        let to = path.with_file_name(file);
+        if fs::metadata(&to).map_or(true, |m| m.len() != bytes.len() as u64) {
+            fs::write(&to, bytes).map_err(|e| format!("{file}: {e}"))?;
+        }
+    }
+    Ok(path)
 }
 
 fn pack(english: bool) -> &'static Pack {
@@ -406,7 +425,7 @@ impl Ear {
         if english {
             return Whisper::start(&d).map(Ear::English);
         }
-        let runtime = find(&d.join(TELUGU.archives[0].folder), "onnxruntime.dll").ok_or("onnxruntime.dll is missing.")?;
+        let runtime = program(&d.join(TELUGU.archives[0].folder), "onnxruntime.dll")?;
         let telugu = Telugu::load(&runtime, &d.join(TELUGU.files[0].file), &d.join(TELUGU.files[1].file))?;
         Ok(Ear::Telugu(Box::new(telugu)))
     }
@@ -436,7 +455,7 @@ pub struct Whisper {
 
 impl Whisper {
     fn start(d: &Path) -> Result<Self, String> {
-        let program = find(&d.join(ENGLISH.archives[0].folder), "whisper-server.exe").ok_or("whisper-server.exe is missing.")?;
+        let program = program(&d.join(ENGLISH.archives[0].folder), "whisper-server.exe")?;
         let port = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
         let child = Command::new(program)
             .current_dir(d) // a relative model name works for every Windows user name
@@ -534,6 +553,20 @@ mod tests {
         assert!(resample(&[], 48_000).is_empty());
         let w = wav(&[0.0, 1.0]);
         assert_eq!((w.len(), &w[..4], &w[36..40]), (48, &b"RIFF"[..], &b"data"[..]));
+    }
+
+    #[test]
+    fn programs_get_the_runtime_beside_them() {
+        let folder = std::env::temp_dir().join(format!("mantra-runtime-{}", std::process::id()));
+        fs::create_dir_all(folder.join("bin")).unwrap();
+        assert!(program(&folder, "a.exe").is_err());
+        fs::write(folder.join("bin/a.exe"), "").unwrap();
+        fs::write(folder.join("bin/msvcp140.dll"), "half written").unwrap();
+        assert_eq!(program(&folder, "a.exe").unwrap(), folder.join("bin").join("a.exe"));
+        for (file, bytes) in RUNTIME {
+            assert_eq!(fs::read(folder.join("bin").join(file)).unwrap(), bytes);
+        }
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
