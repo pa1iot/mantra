@@ -2,14 +2,15 @@
 //! A Mac or Linux version replaces this file and store.rs.
 use std::os::windows::process::CommandExt;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use enigo::{Axis, Button, Direction, Enigo, Key, Keyboard, Mouse, Settings};
 use image::{DynamicImage, codecs::jpeg::JpegEncoder, imageops::FilterType};
-use uiautomation::types::{ControlType, Point};
+use uiautomation::types::{ControlType, Point, PropertyConditionFlags, TreeScope, UIProperty};
+use uiautomation::variants::Variant;
 use uiautomation::{UIAutomation, UIElement};
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, POINT, RECT};
 use windows_sys::Win32::System::Threading::*;
@@ -27,6 +28,10 @@ const TAKEOVER: i32 = 40;
 pub struct Control {
     pub stop: AtomicBool,
     pub busy: AtomicBool,
+    /// A hands-free conversation is on.
+    pub call: AtomicBool,
+    said: AtomicU64,
+    spoken: AtomicU64,
     armed: AtomicBool,
     pointer: Mutex<(i32, i32)>,
     own_escape: Mutex<Option<Instant>>,
@@ -59,6 +64,9 @@ impl Control {
         let c = Arc::new(Control {
             stop: AtomicBool::new(false),
             busy: AtomicBool::new(false),
+            call: AtomicBool::new(false),
+            said: AtomicU64::new(0),
+            spoken: AtomicU64::new(0),
             armed: AtomicBool::new(false),
             pointer: Mutex::new((0, 0)),
             own_escape: Mutex::new(None),
@@ -118,6 +126,20 @@ impl Control {
     pub fn end(&self) {
         self.arm(false);
         self.busy.store(false, SeqCst);
+    }
+
+    /// The number of the next spoken answer.
+    pub fn say(&self) -> u64 {
+        self.said.fetch_add(1, SeqCst) + 1
+    }
+
+    /// The window finished speaking this answer, or had nothing to say.
+    pub fn spoke(&self, id: u64) {
+        self.spoken.fetch_max(id, SeqCst);
+    }
+
+    pub fn speaking(&self) -> bool {
+        self.spoken.load(SeqCst) < self.said.load(SeqCst)
     }
 
     pub fn check(&self) -> Result<(), String> {
@@ -182,7 +204,6 @@ pub struct Desktop {
     uia: UIAutomation,
     enigo: Enigo,
     shot: Option<Shot>,
-    apps: Vec<(String, String)>,
 }
 
 impl Desktop {
@@ -192,7 +213,6 @@ impl Desktop {
             uia: UIAutomation::new().map_err(|e| e.to_string())?,
             enigo: Enigo::new(&Settings::default()).map_err(|e| e.to_string())?,
             shot: None,
-            apps: Vec::new(),
         })
     }
 
@@ -210,12 +230,7 @@ impl Desktop {
     /// window is excluded from capture by Windows.
     pub fn look(&mut self) -> Result<(String, u32, u32), String> {
         let h = foreground();
-        let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-        // SAFETY: valid out pointer; a stale handle leaves the rectangle empty.
-        unsafe { GetWindowRect(h, &mut r) };
-        let monitor = xcap::Monitor::from_point((r.left + r.right) / 2, (r.top + r.bottom) / 2)
-            .or_else(|_| xcap::Monitor::from_point(0, 0))
-            .map_err(|e| e.to_string())?;
+        let monitor = monitor_of(h)?;
         let (left, top) = (monitor.x().map_err(|e| e.to_string())?, monitor.y().map_err(|e| e.to_string())?);
         let full = monitor.capture_image().map_err(|e| format!("Screenshot: {e}"))?;
         let scale = (full.width().max(full.height()) as f64 / MAX_SIDE as f64).max(1.0);
@@ -227,12 +242,53 @@ impl Desktop {
         Ok((format!("data:image/jpeg;base64,{}", BASE64_STANDARD.encode(jpeg)), width, height))
     }
 
-    /// The app's exact Start menu name, if it is installed.
-    pub fn installed(&mut self, name: &str) -> Result<bool, String> {
-        if self.apps.is_empty() {
-            self.apps = installed_apps()?;
-        }
-        Ok(self.apps.iter().any(|(n, _)| n.to_lowercase() == name))
+    /// Like `look`, but only notes where things are: no picture is taken.
+    pub fn aim(&mut self) -> Result<(), String> {
+        let h = foreground();
+        let monitor = monitor_of(h)?;
+        let (left, top) = (monitor.x().map_err(|e| e.to_string())?, monitor.y().map_err(|e| e.to_string())?);
+        let (width, height) = (monitor.width().map_err(|e| e.to_string())?, monitor.height().map_err(|e| e.to_string())?);
+        self.shot = Some(Shot { left, top, width, height, scale: 1.0, window: h as isize });
+        Ok(())
+    }
+
+    /// Where the mouse is, in screenshot pixels.
+    pub fn mouse(&self) -> Result<(f64, f64), String> {
+        let shot = self.shot.as_ref().ok_or("Take a screenshot first.")?;
+        let (x, y) = pointer();
+        Ok(((x - shot.left) as f64 / shot.scale, (y - shot.top) as f64 / shot.scale))
+    }
+
+    /// Moves the mouse by this many pixels, staying on the screen.
+    pub fn nudge(&self, dx: f64, dy: f64) -> Result<(), String> {
+        let (x, y) = self.mouse()?;
+        let shot = self.shot.as_ref().ok_or("Take a screenshot first.")?;
+        self.point((x + dx).clamp(0.0, shot.width as f64 - 1.0), (y + dy).clamp(0.0, shot.height as f64 - 1.0))
+    }
+
+    /// The middle of the one visible button, link or similar with this name in the active window.
+    pub fn find(&self, name: &str) -> Option<(f64, f64)> {
+        let shot = self.shot.as_ref()?;
+        let named = self
+            .uia
+            .create_property_condition(UIProperty::Name, Variant::from(name), Some(PropertyConditionFlags::IgnoreCase))
+            .ok()?;
+        let window = self.uia.element_from_handle(shot.window.into()).ok()?;
+        let mut found = window.find_all(TreeScope::Subtree, &named).ok()?.into_iter().filter_map(|e| {
+            use ControlType::*;
+            let kind = e.get_control_type().ok()?;
+            let fits = matches!(
+                kind,
+                Button | Hyperlink | MenuItem | TabItem | ListItem | TreeItem | CheckBox | RadioButton | SplitButton | Edit
+                    | ComboBox
+            );
+            (fits && !e.is_offscreen().ok()?).then_some(())?;
+            let r = e.get_bounding_rectangle().ok()?;
+            let middle = |a: i32, b: i32, origin: i32| ((a + b) / 2 - origin) as f64 / shot.scale;
+            Some((middle(r.get_left(), r.get_right(), shot.left), middle(r.get_top(), r.get_bottom(), shot.top)))
+        });
+        let first = found.next()?;
+        found.next().is_none().then_some(first) // two of them: not ours to guess
     }
 
     /// The middle of the active window, in screenshot pixels.
@@ -337,33 +393,88 @@ impl Desktop {
                 result.map_err(bad)?;
             }
             Action::OpenApp(name) => {
-                if self.apps.is_empty() {
-                    self.apps = installed_apps()?;
-                }
-                let id = find_app(&self.apps, name).ok_or("No installed app has that name.")?;
+                let apps = apps()?;
+                let id = find_app(&apps, name).ok_or("No installed app has that name.")?;
                 Command::new("explorer.exe").arg(format!("shell:AppsFolder\\{id}")).spawn().map_err(|e| e.to_string())?;
-                self.ctl.sleep(1500)?;
             }
             Action::OpenUrl(url) => {
                 webbrowser::open(url).map_err(|e| e.to_string())?;
-                self.ctl.sleep(1500)?;
             }
         }
-        self.ctl.sleep(400)
+        self.ctl.check()
     }
 
     fn point(&self, x: f64, y: f64) -> Result<(), String> {
         let (x, y) = self.shot.as_ref().ok_or("Take a screenshot first.")?.to_screen(x, y)?;
         self.ctl.arm(true);
-        let mut expected = self.ctl.pointer.lock().unwrap();
-        // SAFETY: plain call.
-        unsafe { SetCursorPos(x, y) };
-        *expected = pointer();
-        let there = (expected.0 - x).abs() <= 2 && (expected.1 - y).abs() <= 2;
-        drop(expected);
+        // A visible glide, so the person can follow it and grab the mouse to stop it.
+        let from = pointer();
+        for (px, py) in glide(from, (x, y)) {
+            self.ctl.check()?;
+            let mut expected = self.ctl.pointer.lock().unwrap();
+            // SAFETY: plain call.
+            unsafe { SetCursorPos(px, py) };
+            *expected = pointer();
+            drop(expected);
+            std::thread::sleep(Duration::from_millis(GLIDE_MS));
+        }
+        let now = pointer();
+        let there = (now.0 - x).abs() <= 2 && (now.1 - y).abs() <= 2;
         std::thread::sleep(Duration::from_millis(60)); // hover effects
         if there { self.ctl.check() } else { Err("Windows did not move the pointer there.".into()) }
     }
+}
+
+const GLIDE_MS: u64 = 8;
+
+/// Points along a gentle curve that starts and ends slowly. The last one is exactly `to`.
+fn glide(from: (i32, i32), to: (i32, i32)) -> Vec<(i32, i32)> {
+    let (dx, dy) = ((to.0 - from.0) as f64, (to.1 - from.1) as f64);
+    let steps = ((100.0 + dx.hypot(dy) * 0.3).min(420.0) / GLIDE_MS as f64) as usize;
+    (1..=steps)
+        .map(|i| {
+            let t = i as f64 / steps as f64;
+            let along = t * t * (3.0 - 2.0 * t);
+            let bend = (std::f64::consts::PI * t).sin() * 0.05;
+            let at = |origin: i32, d: f64, side: f64| (origin as f64 + d * along + side * bend).round() as i32;
+            if i == steps { to } else { (at(from.0, dx, -dy), at(from.1, dy, dx)) }
+        })
+        .collect()
+}
+
+fn monitor_of(h: HWND) -> Result<xcap::Monitor, String> {
+    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    // SAFETY: valid out pointer; a stale handle leaves the rectangle empty.
+    unsafe { GetWindowRect(h, &mut r) };
+    xcap::Monitor::from_point((r.left + r.right) / 2, (r.top + r.bottom) / 2)
+        .or_else(|_| xcap::Monitor::from_point(0, 0))
+        .map_err(|e| e.to_string())
+}
+
+type Apps = Vec<(String, String)>;
+static APPS: Mutex<(Apps, Option<Instant>)> = Mutex::new((Vec::new(), None));
+
+/// The Start menu, read once: asking Windows takes a second and a half.
+pub fn apps() -> Result<Apps, String> {
+    let mut known = APPS.lock().unwrap();
+    if known.0.is_empty() {
+        *known = (installed_apps()?, Some(Instant::now()));
+    }
+    Ok(known.0.clone())
+}
+
+/// Whether an app has exactly this name. Reads the list again if it may have been installed since.
+pub fn installed(name: &str) -> Result<bool, String> {
+    let has = |apps: Apps| apps.iter().any(|(n, _)| n.to_lowercase() == name);
+    if has(apps()?) {
+        return Ok(true);
+    }
+    let mut known = APPS.lock().unwrap();
+    if known.1.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+        return Ok(false);
+    }
+    *known = (installed_apps()?, Some(Instant::now()));
+    Ok(has(known.0.clone()))
 }
 
 fn exe(pid: u32) -> String {
@@ -407,6 +518,10 @@ fn key(name: &str) -> Result<Key, String> {
         "pagedown" => Key::PageDown,
         "plus" => Key::Add,
         "minus" => Key::Subtract,
+        "volumeup" => Key::VolumeUp,
+        "volumedown" => Key::VolumeDown,
+        "mute" => Key::VolumeMute,
+        "playpause" => Key::MediaPlayPause,
         "f1" => Key::F1,
         "f2" => Key::F2,
         "f3" => Key::F3,
@@ -467,6 +582,15 @@ mod tests {
         assert_eq!(find_app(&apps, "notepad"), Some("n"));
         assert_eq!(find_app(&apps, "uninstall"), None);
         assert_eq!(find_app(&apps, " "), None);
+    }
+
+    #[test]
+    fn the_mouse_glides_and_arrives() {
+        let path = glide((0, 0), (900, 300));
+        assert_eq!(path.last(), Some(&(900, 300)));
+        assert!(path.len() > 20 && path.len() <= 53);
+        assert!(path[0].0 < 10, "starts slowly");
+        assert_eq!(glide((5, 5), (5, 5)).last(), Some(&(5, 5)));
     }
 
     #[test]

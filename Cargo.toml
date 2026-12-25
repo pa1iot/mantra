@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.89"
 license = "MIT"
 authors = ["NighaTech Global"]
-description = "Control a Windows desktop by voice or text with your own ChatGPT plan"
+description = "Mantra by NighaTech"
 
 [dependencies]
 base64 = "0.22"
@@ -13,8 +13,10 @@ cpal = "0.18"
 enigo = "0.6"
 getrandom = "0.3"
 global-hotkey = "0.11"
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic", "api-24"] }
+realfft = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -29,11 +31,17 @@ xcap = "0.11"
 uiautomation = "0.26"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Security",
     "Win32_Security_Cryptography",
+    "Win32_System_JobObjects",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [profile.release]
 lto = "thin"

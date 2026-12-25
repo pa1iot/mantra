@@ -2,37 +2,85 @@
 //! A command must match completely; anything longer or unclear is left to the AI.
 use crate::safety::Action;
 
+#[derive(Debug, PartialEq)]
 pub enum Instant {
     Do(Action),
+    /// The same keys several times.
+    Keys(&'static str, usize),
     /// An app name to look up among the installed apps.
     Open(String),
+    /// The visible name of a button or link in the active window.
+    Click(String),
+    /// Click where the mouse already is.
+    ClickHere { right: bool, double: bool },
+    /// Move the mouse, in pixels.
+    Mouse(f64, f64),
     /// Positive is down.
     Scroll(i32),
+    Time,
+    Date,
+    Help,
+    /// End the hands-free call.
+    Bye,
 }
 
-const KEYS: &[(&str, &[&str])] = &[
-    ("alt+left", &["go back", "back", "వెనక్కి వెళ్ళు", "వెనక్కి వెళ్లు", "వెనక్కి", "బ్యాక్"]),
-    ("alt+right", &["go forward", "forward", "ముందుకు వెళ్ళు", "ముందుకు వెళ్లు"]),
-    ("ctrl+t", &["new tab", "open new tab", "కొత్త ట్యాబ్", "కొత్త ట్యాబ్ తెరువు", "న్యూ ట్యాబ్"]),
-    ("ctrl+a", &["select all", "అన్నీ సెలెక్ట్ చేయి", "సెలెక్ట్ ఆల్"]),
-    ("ctrl+c", &["copy", "copy this", "కాపీ", "కాపీ చేయి", "ఇది కాపీ చేయి"]),
-    ("ctrl+z", &["undo", "అన్డూ", "అన్‌డూ చేయి"]),
-    ("f5", &["refresh", "reload", "రిఫ్రెష్", "రిఫ్రెష్ చేయి"]),
-    ("alt+tab", &["switch window", "next window", "విండో మార్చు", "వేరే విండో"]),
-    ("win", &["start menu", "open start menu", "స్టార్ట్ మెనూ", "స్టార్ట్ మెనూ తెరువు"]),
-    ("ctrl+home", &["go to top", "scroll to top", "పైకి వెళ్ళు", "మొదటికి వెళ్ళు"]),
-    ("ctrl+end", &["go to bottom", "scroll to bottom", "చివరికి వెళ్ళు"]),
+const KEYS: &[(&str, usize, &[&str])] = &[
+    ("alt+left", 1, &["go back", "back", "వెనక్కి వెళ్ళు", "వెనక్కి వెళ్లు", "వెనక్కి", "బ్యాక్"]),
+    ("alt+right", 1, &["go forward", "forward", "ముందుకు వెళ్ళు", "ముందుకు వెళ్లు"]),
+    ("ctrl+t", 1, &["new tab", "open new tab", "open a new tab", "కొత్త ట్యాబ్", "కొత్త ట్యాబ్ తెరువు", "న్యూ ట్యాబ్"]),
+    ("ctrl+a", 1, &["select all", "అన్నీ సెలెక్ట్ చేయి", "సెలెక్ట్ ఆల్"]),
+    ("ctrl+c", 1, &["copy", "copy this", "కాపీ", "కాపీ చేయి", "ఇది కాపీ చేయి"]),
+    ("ctrl+z", 1, &["undo", "అన్డూ", "అన్‌డూ చేయి"]),
+    ("f5", 1, &["refresh", "reload", "రిఫ్రెష్", "రిఫ్రెష్ చేయి"]),
+    ("alt+tab", 1, &["switch window", "next window", "విండో మార్చు", "వేరే విండో"]),
+    ("win", 1, &["start menu", "open start menu", "స్టార్ట్ మెనూ", "స్టార్ట్ మెనూ తెరువు"]),
+    ("win+d", 1, &["show desktop", "డెస్క్‌టాప్ చూపించు", "డెస్క్‌టాప్"]),
+    ("win+down", 1, &["minimize", "minimise", "minimize window", "మినిమైజ్ చేయి", "విండో చిన్నది చేయి"]),
+    ("win+up", 1, &["maximize", "maximise", "maximize window", "మాగ్జిమైజ్ చేయి", "విండో పెద్దది చేయి"]),
+    ("alt+f4", 1, &["close window", "close this", "close this window", "విండో మూసేయి", "ఇది మూసేయి", "విండో క్లోజ్ చేయి"]),
+    ("ctrl+home", 1, &["go to top", "scroll to top", "పైకి వెళ్ళు", "మొదటికి వెళ్ళు"]),
+    ("ctrl+end", 1, &["go to bottom", "scroll to bottom", "చివరికి వెళ్ళు"]),
+    ("volumeup", 5, &["volume up", "increase volume", "వాల్యూమ్ పెంచు", "సౌండ్ పెంచు", "శబ్దం పెంచు"]),
+    ("volumedown", 5, &["volume down", "decrease volume", "వాల్యూమ్ తగ్గించు", "సౌండ్ తగ్గించు", "శబ్దం తగ్గించు"]),
+    ("mute", 1, &["mute", "unmute", "మ్యూట్", "మ్యూట్ చేయి", "సౌండ్ ఆపు"]),
+    ("playpause", 1, &["play", "pause", "పాట ఆపు", "ప్లే చేయి", "పాజ్ చేయి", "వీడియో ఆపు"]),
 ];
 const DOWN: &[&str] = &[
     "scroll down", "page down", "కిందికి స్క్రోల్ చేయి", "కిందకి స్క్రోల్ చేయి", "కిందికి స్క్రోల్", "కిందకు స్క్రోల్ చేయి",
     "కిందికి జరుపు", "స్క్రోల్ డౌన్", "స్క్రోల్ చేయి",
 ];
 const UP: &[&str] = &["scroll up", "page up", "పైకి స్క్రోల్ చేయి", "పైకి స్క్రోల్", "పైకి జరుపు", "స్క్రోల్ అప్"];
-const OPEN_BEFORE: &[&str] = &["open ", "start ", "launch ", "ఓపెన్ "];
-const OPEN_AFTER: &[&str] = &[
-    " తెరువు", " తెరవు", " తెరవండి", " తెరువండి", " ఓపెన్ చేయి", " ఓపెన్ చెయ్యి", " ఓపెన్ చెయ్", " ఓపెన్ చేయండి", " ఓపెన్",
-    " open cheyi", " open",
+const MOUSE: &[((f64, f64), &[&str])] = &[
+    ((0.0, -150.0), &["mouse up", "move mouse up", "మౌస్ పైకి", "మౌస్ పైకి జరుపు"]),
+    ((0.0, 150.0), &["mouse down", "move mouse down", "మౌస్ కిందికి", "మౌస్ కిందికి జరుపు"]),
+    ((-150.0, 0.0), &["mouse left", "move mouse left", "మౌస్ ఎడమకి", "మౌస్ ఎడమకు", "మౌస్ ఎడమకి జరుపు"]),
+    ((150.0, 0.0), &["mouse right", "move mouse right", "మౌస్ కుడికి", "మౌస్ కుడి వైపుకు", "మౌస్ కుడికి జరుపు"]),
 ];
+const CLICK: &[&str] = &["click", "click here", "క్లిక్", "క్లిక్ చేయి", "ఇక్కడ నొక్కు", "నొక్కు"];
+const DOUBLE: &[&str] = &["double click", "డబుల్ క్లిక్", "డబుల్ క్లిక్ చేయి"];
+const RIGHT: &[&str] = &["right click", "రైట్ క్లిక్", "రైట్ క్లిక్ చేయి"];
+const BYE: &[&str] = &["bye", "goodbye", "end call", "hang up", "stop listening", "బై", "కాల్ ఆపు", "కాల్ ముగించు", "కాల్ కట్ చేయి", "ఇక చాలు"];
+const TIME: &[&str] = &["time", "what time is it", "what is the time", "టైం ఎంత", "టైమ్ ఎంత", "టైన్ ఎంత", "టైండ్ ఎంత", "సమయం ఎంత", "టైం ఎంత అయింది", "ఇప్పుడు టైం ఎంత"];
+const DATE: &[&str] = &["date", "what is the date", "what is today's date", "ఈరోజు తేదీ", "ఈ రోజు తేదీ", "ఈరోజు తేదీ ఎంత", "ఈ రోజు తేదీ ఎంత", "తేదీ ఎంత"];
+const HELP: &[&str] = &["help", "what can you do", "సహాయం", "హెల్ప్", "నువ్వు ఏం చేయగలవు", "ఏం చేయగలవు", "నువ్వేం చేయగలవు"];
+
+const OPEN_BEFORE: &[&str] = &["open", "start", "launch", "ఓపెన్"];
+const OPEN_AFTER: &[&str] = &[
+    "తెరువు", "తెరవు", "తెరవండి", "తెరువండి", "ఓపెన్ చేయి", "ఓపెన్ చెయ్యి", "ఓపెన్ చెయ్", "ఓపెన్ చేయండి", "ఓపెన్ చే", "ఓపెన్", "open",
+];
+const YOUTUBE_BEFORE: &[&str] = &["search youtube for", "youtube search", "యూట్యూబ్ లో", "యూట్యూబ్లో"];
+const YOUTUBE_AFTER: &[&str] = &["వెతుకు", "సెర్చ్ చేయి", "ప్లే చేయి", "పెట్టు", "చూపించు"];
+const SEARCH_BEFORE: &[&str] = &["search google for", "search for", "google search"];
+const SEARCH_AFTER: &[&str] = &[
+    "గూగుల్లో వెతుకు", "గూగుల్ లో వెతుకు", "గూగుల్లో సెర్చ్ చేయి", "గురించి వెతుకు", "అని వెతుకు",
+];
+const TYPE_BEFORE: &[&str] = &["type", "టైప్ చేయి"];
+const TYPE_AFTER: &[&str] = &["అని టైప్ చేయి", "అని రాయి", "అని రాయండి", "టైప్ చేయి"];
+const CLICK_BEFORE: &[&str] = &["click on", "click", "press"];
+const CLICK_AFTER: &[&str] = &["మీద నొక్కు", "నొక్కు", "నొక్కండి", "క్లిక్ చేయి", "మీద క్లిక్ చేయి", "బటన్ నొక్కు"];
+/// Two requests in one: only the AI can take them apart.
+const JOINED: &[&str] = &["and", "then", "after", "తర్వాత", "మరియు", "తెరిచి", "చేసి", "వెళ్ళి", "వెళ్లి"];
+
 const SITES: &[(&str, &[&str])] = &[
     ("https://www.youtube.com/", &["youtube", "యూట్యూబ్"]),
     ("https://www.google.com/", &["google", "గూగుల్"]),
@@ -40,8 +88,8 @@ const SITES: &[(&str, &[&str])] = &[
 ];
 /// Telugu spellings of Start menu names.
 const APPS: &[(&str, &[&str])] = &[
-    ("notepad", &["నోట్‌ప్యాడ్", "నోట్ ప్యాడ్", "note pad"]),
-    ("calculator", &["కాలిక్యులేటర్", "క్యాలిక్యులేటర్", "కాల్కులేటర్"]),
+    ("notepad", &["నోట్‌ప్యాడ్", "నోట్ ప్యాడ్", "నోట్‌పాడ్", "నోట్ పాడ్", "note pad"]),
+    ("calculator", &["కాలిక్యులేటర్", "క్యాలిక్యులేటర్", "కాల్కులేటర్", "కాలికి లేటర్", "క్యాలుక్యులేటర్"]),
     ("google chrome", &["chrome", "క్రోమ్", "గూగుల్ క్రోమ్"]),
     ("microsoft edge", &["edge", "ఎడ్జ్"]),
     ("settings", &["సెట్టింగ్స్", "సెట్టింగులు"]),
@@ -55,7 +103,7 @@ const APPS: &[(&str, &[&str])] = &[
 
 /// One spelling for comparison: lower case, no punctuation, and no difference between long and
 /// short vowels, which speech recognition often mixes up.
-fn plain(text: &str) -> String {
+pub fn plain(text: &str) -> String {
     let same: String = text
         .to_lowercase()
         .chars()
@@ -76,30 +124,108 @@ fn plain(text: &str) -> String {
     same.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// What is left of the words when they start (or end) with one of the phrases, as it was said.
+fn rest(words: &[&str], phrases: &[&str], at_end: bool) -> Option<String> {
+    phrases.iter().find_map(|p| {
+        let p = plain(p);
+        let n = p.split(' ').count();
+        let split = if at_end { words.len().checked_sub(n)? } else { n };
+        let (a, b) = words.split_at_checked(split)?;
+        let (phrase, left) = if at_end { (b, a) } else { (a, b) };
+        (!left.is_empty() && same(&plain(&phrase.join(" ")), &p)).then(|| left.join(" "))
+    })
+}
+
+/// The same phrase, or in Telugu nearly the same: the speech model may miss a letter or two.
+fn same(said: &str, phrase: &str) -> bool {
+    let phrase = plain(phrase);
+    if said == phrase {
+        return true;
+    }
+    let (a, b): (Vec<char>, Vec<char>) = (said.chars().collect(), phrase.chars().collect());
+    let allowed = (b.len() / 5).min(2);
+    let telugu = |t: &[char]| t.iter().all(|c| *c == ' ' || ('\u{c00}'..='\u{c7f}').contains(c));
+    telugu(&a) && telugu(&b) && a.len().abs_diff(b.len()) <= allowed && distance(&a, &b) <= allowed
+}
+
+/// How many letters must be added, dropped or changed to turn one into the other.
+fn distance(a: &[char], b: &[char]) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut corner = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let change = corner + usize::from(x != y);
+            corner = row[j + 1];
+            row[j + 1] = change.min(corner + 1).min(row[j] + 1);
+        }
+    }
+    row[b.len()]
+}
+
+fn trimmed(words: &str) -> String {
+    words.trim_matches(|c: char| ".,?!".contains(c)).to_string()
+}
+
+fn website(base: &str, field: &str, words: &str) -> Instant {
+    let url = url::Url::parse_with_params(base, [(field, trimmed(words))]).expect("fixed address");
+    Instant::Do(Action::OpenUrl(url.into()))
+}
+
 pub fn parse(text: &str) -> Option<Instant> {
-    let said = plain(text);
-    let said = said.strip_prefix("please ").unwrap_or(&said);
-    let is = |phrases: &[&str]| phrases.iter().any(|p| plain(p) == said);
-    if let Some((keys, _)) = KEYS.iter().find(|(_, p)| is(p)) {
-        return Some(Instant::Do(Action::Press(keys.split('+').map(String::from).collect())));
+    let mut words: Vec<&str> = text.split_whitespace().collect();
+    if words.first().is_some_and(|w| ["please", "mantra", "మంత్ర"].contains(&plain(w).as_str())) {
+        words.remove(0);
     }
-    if is(DOWN) {
-        return Some(Instant::Scroll(5));
+    let said = plain(&words.join(" "));
+    let is = |phrases: &[&str]| phrases.iter().any(|p| same(&said, p));
+    if let Some(((x, y), _)) = MOUSE.iter().find(|(_, p)| is(p)) {
+        return Some(Instant::Mouse(*x, *y));
     }
-    if is(UP) {
-        return Some(Instant::Scroll(-5));
+    if let Some((keys, times, _)) = KEYS.iter().find(|(_, _, p)| is(p)) {
+        return Some(Instant::Keys(keys, *times));
     }
-    let name = OPEN_BEFORE
-        .iter()
-        .find_map(|p| said.strip_prefix(&format!("{} ", plain(p))))
-        .or_else(|| OPEN_AFTER.iter().find_map(|p| said.strip_suffix(&format!(" {}", plain(p)))))?;
-    let known = |list: &[(&'static str, &[&str])]| {
-        list.iter().find(|(n, p)| *n == name || p.iter().any(|p| plain(p) == name)).map(|(n, _)| *n)
-    };
-    if let Some(url) = known(SITES) {
-        return Some(Instant::Do(Action::OpenUrl(url.into())));
+    for (phrases, command) in [
+        (DOWN, Instant::Scroll(5)),
+        (UP, Instant::Scroll(-5)),
+        (TIME, Instant::Time),
+        (DATE, Instant::Date),
+        (HELP, Instant::Help),
+        (BYE, Instant::Bye),
+        (CLICK, Instant::ClickHere { right: false, double: false }),
+        (DOUBLE, Instant::ClickHere { right: false, double: true }),
+        (RIGHT, Instant::ClickHere { right: true, double: false }),
+    ] {
+        if is(phrases) {
+            return Some(command);
+        }
     }
-    Some(Instant::Open(known(APPS).unwrap_or(name).to_string()))
+    let joined = said.split(' ').any(|w| JOINED.iter().any(|j| plain(j) == w));
+    if joined {
+        return None;
+    }
+    let either = |before: &[&str], after: &[&str]| rest(&words, before, false).or_else(|| rest(&words, after, true));
+    if let Some(name) = either(OPEN_BEFORE, OPEN_AFTER) {
+        let name = plain(&name);
+        let known = |list: &[(&'static str, &[&str])]| {
+            list.iter().find(|(n, p)| *n == name || p.iter().any(|p| same(&name, p))).map(|(n, _)| *n)
+        };
+        if let Some(url) = known(SITES) {
+            return Some(Instant::Do(Action::OpenUrl(url.into())));
+        }
+        return Some(Instant::Open(known(APPS).map(String::from).unwrap_or(name)));
+    }
+    if let Some(what) = rest(&words, YOUTUBE_BEFORE, false) {
+        let what = rest(&what.split_whitespace().collect::<Vec<_>>(), YOUTUBE_AFTER, true).unwrap_or(what);
+        return Some(website("https://www.youtube.com/results", "search_query", &what));
+    }
+    if let Some(what) = either(SEARCH_BEFORE, SEARCH_AFTER) {
+        return Some(website("https://www.google.com/search", "q", &what));
+    }
+    if let Some(what) = either(TYPE_BEFORE, TYPE_AFTER) {
+        return Some(Instant::Do(Action::Type(what.trim_end_matches('.').to_string())));
+    }
+    either(CLICK_BEFORE, CLICK_AFTER).map(|name| Instant::Click(trimmed(&name)))
 }
 
 #[cfg(test)]
@@ -117,30 +243,86 @@ mod tests {
     fn telugu_and_english_commands() {
         assert_eq!(opens("Open Notepad.").as_deref(), Some("notepad"));
         assert_eq!(opens("నోట్‌ప్యాడ్ తెరువు").as_deref(), Some("notepad"));
-        assert_eq!(opens("నోట్ ప్యాడ్ ఓపెన్ చేయి").as_deref(), Some("notepad"));
+        assert_eq!(opens("మంత్ర, నోట్ ప్యాడ్ ఓపెన్ చేయి").as_deref(), Some("notepad"));
         // As heard: long vowels instead of short ones.
         assert_eq!(opens("క్రోమ్ తేరువు").as_deref(), Some("google chrome"));
-        assert!(matches!(parse("కిందికి స్క్రోల్ చేయి"), Some(Instant::Scroll(5))));
-        assert!(matches!(parse("Scroll up"), Some(Instant::Scroll(-5))));
-        assert!(matches!(parse("యూట్యూబ్ తెరువు"), Some(Instant::Do(Action::OpenUrl(_)))));
-        assert!(matches!(parse("Go back"), Some(Instant::Do(Action::Press(_)))));
+        assert_eq!(parse("కిందికి స్క్రోల్ చేయి"), Some(Instant::Scroll(5)));
+        assert_eq!(parse("Scroll up"), Some(Instant::Scroll(-5)));
+        assert_eq!(parse("Go back"), Some(Instant::Keys("alt+left", 1)));
+        assert_eq!(parse("వాల్యూమ్ పెంచు"), Some(Instant::Keys("volumeup", 5)));
+        assert_eq!(parse("టైం ఎంత?"), Some(Instant::Time));
+        assert_eq!(parse("Save నొక్కు"), Some(Instant::Click("Save".into())));
+        assert_eq!(parse("Type Hello World"), Some(Instant::Do(Action::Type("Hello World".into()))));
+        assert_eq!(parse("నమస్తే అని టైప్ చేయి"), Some(Instant::Do(Action::Type("నమస్తే".into()))));
+    }
+
+    /// Real output of the speech model for clear Telugu speech.
+    #[test]
+    fn small_hearing_mistakes_are_forgiven() {
+        assert_eq!(opens("నోట్ పాడు తెరువు").as_deref(), Some("notepad"));
+        assert_eq!(opens("కాలకి లేటరు ఓపెన్ చేయి").as_deref(), Some("calculator"));
+        assert_eq!(parse("టైని ఎంత"), Some(Instant::Time));
+        assert_eq!(opens("క్రోమ్ తెరుగు").as_deref(), Some("google chrome"));
+        assert_eq!(parse("కిందికి స్కోల్ చేయి"), Some(Instant::Scroll(5)));
+        assert_eq!(parse("వాల్యూము పెంచు"), Some(Instant::Keys("volumeup", 5)));
+        assert_eq!(parse("వాల్యూమ్ తగ్గించు"), Some(Instant::Keys("volumedown", 5)));
+        assert_eq!(parse("మౌస్ కుడికి"), Some(Instant::Mouse(150.0, 0.0)));
+        assert_eq!(parse("కాల్ ఆపు"), Some(Instant::Bye));
+    }
+
+    /// Forgiving mistakes must never turn one command into another.
+    #[test]
+    fn different_commands_stay_different() {
+        let groups: Vec<(String, &[&str])> = (KEYS.iter().map(|(k, _, p)| (k.to_string(), *p)))
+            .chain(MOUSE.iter().map(|(m, p)| (format!("{m:?}"), *p)))
+            .chain([(DOWN, "down"), (UP, "up"), (TIME, "time"), (DATE, "date"), (HELP, "help"), (BYE, "bye")].map(|(p, n)| (n.to_string(), p)))
+            .chain([(CLICK, "click"), (DOUBLE, "double"), (RIGHT, "right")].map(|(p, n)| (n.to_string(), p)))
+            .collect();
+        for (name, phrases) in &groups {
+            for (other, others) in &groups {
+                for (a, b) in phrases.iter().flat_map(|a| others.iter().map(move |b| (a, b))) {
+                    assert!(name == other || !same(&plain(a), b), "{a} / {b}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn searches_open_the_right_site() {
+        let url = |text: &str| match parse(text) {
+            Some(Instant::Do(Action::OpenUrl(url))) => url,
+            other => panic!("{text}: {other:?}"),
+        };
+        assert_eq!(url("యూట్యూబ్ తెరువు"), "https://www.youtube.com/");
+        assert!(url("search for weather in Hyderabad?").starts_with("https://www.google.com/search?"));
+        assert!(url("search for weather in Hyderabad?").ends_with("q=weather+in+Hyderabad"));
+        assert!(url("వాతావరణం గురించి వెతుకు").starts_with("https://www.google.com/search?"));
+        assert!(url("యూట్యూబ్లో తెలుగు పాటలు వెతుకు").starts_with("https://www.youtube.com/results?"));
+        assert_eq!(url("యూట్యూబ్లో తెలుగు పాటలు వెతుకు"), url("యూట్యూబ్ లో తెలుగు పాటలు ప్లే చేయి"));
     }
 
     #[test]
     fn longer_requests_go_to_the_ai() {
-        assert!(parse("What is on my screen?").is_none());
-        assert!(parse("scroll down and click the first link").is_none());
-        assert!(parse("నోట్‌ప్యాడ్ తెరిచి నమస్తే అని రాయి").is_none());
-        // Not an app name, so the installed-app lookup sends it to the AI.
-        assert_eq!(opens("open notepad and write hello").as_deref(), Some("notepad and write hello"));
+        for text in [
+            "What is on my screen?",
+            "scroll down and click the first link",
+            "open notepad and write hello",
+            "type hello and press enter",
+            "నోట్‌ప్యాడ్ తెరిచి నమస్తే అని రాయి",
+            "open",
+            "",
+        ] {
+            assert_eq!(parse(text), None, "{text}");
+        }
     }
 
     #[test]
-    fn every_shortcut_is_valid_and_needs_no_approval() {
+    fn shortcuts_are_valid_and_only_closing_asks() {
         use crate::safety::{Place, Verdict, parse as tool, review};
-        for (keys, _) in KEYS {
+        for (keys, ..) in KEYS {
             let action = tool("press_keys", &serde_json::json!({"keys":keys})).unwrap();
-            assert_eq!(review(&action, &Place { known: true, ..Default::default() }), Verdict::Allow, "{keys}");
+            let asks = review(&action, &Place { known: true, ..Default::default() }) != Verdict::Allow;
+            assert_eq!(asks, *keys == "alt+f4", "{keys}");
         }
     }
 }

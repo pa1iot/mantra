@@ -8,15 +8,17 @@ Control a Windows 11 desktop by voice or text, in Telugu or English. Written in 
 
 ## Use
 
-Hold **Ctrl+Alt+Space** (or the button) and speak, or type a command.
-If another app has that shortcut, the button shows the one to use instead.
-The first time, press *Set up voice* to download whisper.cpp and its small model (200 MB, checksums pinned).
+- **Tap the logo** to start a call: speak, it answers aloud, speak again. Tap again (or say *bye*) to end it.
+  Two silent minutes end it too.
+- **Hold the logo or Ctrl+Alt+Space** to say one thing. If another app has that shortcut, the window shows the one to use.
+- Or type.
 
-To stop: **Esc**, the Stop button, the talk shortcut, or just move the mouse.
+The first time, press *Set up voice*: Telugu downloads 305 MB, English 200 MB (checksums pinned).
+To stop: **Esc**, the logo, the talk shortcut, or just move the mouse.
 
-Simple commands run without AI, sign-in or internet: *open Notepad*, *scroll down*, *go back*, *new tab*, *copy*,
-*undo*, *refresh*, *switch window*, and the same in Telugu. The list is in `src/instant.rs`.
-Everything else needs one of the AI services above.
+Simple commands run without AI, sign-in or internet: open an app, scroll, click a button by its name, move the mouse,
+type, new tab, copy, volume, time and date, in Telugu and English. Google and YouTube searches need internet but no AI.
+The list is in `src/instant.rs`. Everything else needs one of the AI services above.
 
 ## Safety
 
@@ -27,7 +29,8 @@ Everything else needs one of the AI services above.
 - The check is a word list (English and some Telugu). A risky button in another language, or with a harmless
   name, can get through. Watch it work.
 - Screenshots go to the AI service you chose while a command that needs AI runs. Close private windows first.
-  Voice is transcribed on this computer and the recording is deleted.
+  The last few things said go along, so that follow-up requests make sense.
+  Voice is transcribed on this computer and never saved. During a call it hears everybody in the room.
 - The sign-in and API key are encrypted for your Windows user (DPAPI) in `%LOCALAPPDATA%\mantra`.
 
 It cannot control windows that run as administrator.
@@ -40,10 +43,17 @@ Needs Rust 1.89+ and the Visual Studio C++ build tools.
     cargo test live_ -- --ignored    # moves the mouse for ten seconds
     cargo build --release
 
-Mac and Linux: replace `src/desktop.rs`, `src/store.rs` and the process flags in `src/voice.rs`.
+Mac and Linux: replace `src/desktop.rs`, `src/store.rs`, the downloads and process flags in `src/voice.rs`, and the flags in `src/mouth.rs`.
 
 ## Thanks
 
 The code is our own. These MIT and Apache-2.0 projects taught us what matters in an app like this:
 [Freefall](https://github.com/walidboulanouar/freefall), [Opensky](https://github.com/saadkamal/opensky),
 [DeskDive](https://github.com/lymvista/DeskDive).
+
+Downloaded at setup, each under its own licence:
+[IndicConformer](https://huggingface.co/ai4bharat/indicconformer_stt_te_hybrid_ctc_rnnt_large) Telugu speech recognition by
+AI4Bharat (MIT; ONNX export by OpenVoiceOS), [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT),
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT), [Piper](https://github.com/rhasspy/piper) (MIT; its package
+includes espeak-ng, GPL-3.0). The Telugu voices *padmavathi* and *venkatesh* were trained by
+[PravalX](https://github.com/PravalX) on AI4Bharat's IndicVoices-R (CC BY 4.0).

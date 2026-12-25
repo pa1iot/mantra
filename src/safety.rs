@@ -55,11 +55,12 @@ const SAFE_CHORDS: &[&str] = &[
     "ctrl+a", "ctrl+c", "ctrl+f", "ctrl+l", "ctrl+t", "ctrl+z", "ctrl+tab", "ctrl+shift+tab", "ctrl+home",
     "ctrl+end", "ctrl+plus", "ctrl+minus", "shift+tab", "alt+tab", "alt+left", "alt+right", "tab", "escape", "win",
     "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "backspace", "shift+left", "shift+right",
-    "shift+up", "shift+down", "shift+home", "shift+end", "f5",
+    "shift+up", "shift+down", "shift+home", "shift+end", "f5", "win+d", "win+up", "win+down", "volumeup",
+    "volumedown", "mute", "playpause",
 ];
 pub const NAMED_KEYS: &[&str] = &[
     "enter", "tab", "escape", "space", "backspace", "delete", "up", "down", "left", "right", "home", "end",
-    "pageup", "pagedown", "plus", "minus",
+    "pageup", "pagedown", "plus", "minus", "volumeup", "volumedown", "mute", "playpause",
 ];
 const MODIFIERS: &[&str] = &["ctrl", "alt", "shift", "win"];
 

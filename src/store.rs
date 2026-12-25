@@ -3,6 +3,25 @@ use std::{fs, path::PathBuf, ptr::null};
 
 use windows_sys::Win32::Foundation::LocalFree;
 use windows_sys::Win32::Security::Cryptography::*;
+use windows_sys::Win32::System::JobObjects::*;
+
+/// Windows ends this helper program when the app ends, even after a crash.
+pub fn close_with_us(child: &std::process::Child) {
+    static JOB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let job = *JOB.get_or_init(|| {
+        // SAFETY: plain calls; the handle stays open on purpose until the app ends.
+        unsafe {
+            let job = CreateJobObjectW(null(), null());
+            let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let size = size_of_val(&limits) as u32;
+            SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&raw const limits).cast(), size);
+            job as usize
+        }
+    });
+    // SAFETY: both handles are open.
+    unsafe { AssignProcessToJobObject(job as _, std::os::windows::io::AsRawHandle::as_raw_handle(child)) };
+}
 
 pub fn dir() -> Result<PathBuf, String> {
     let base = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
