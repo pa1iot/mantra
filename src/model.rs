@@ -23,6 +23,7 @@ fn http() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .https_only(true)
+        .tls_config(crate::windows_trust())
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(90)))
         .timeout_recv_body(Some(Duration::from_secs(180)))

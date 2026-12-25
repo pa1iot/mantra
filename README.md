@@ -12,6 +12,9 @@ Get `mantra.exe` from the [releases page](../../releases). There is nothing to i
 
 - The file is not signed, so Windows may warn about an unknown publisher. Compare its SHA-256 with the one on the release page.
 
+To update: settings, *Check for an update*. It checks the SHA-256 GitHub states for the file and starts again.
+Turn on *Update by itself* to do this at every start. It is off at first, and GitHub is not asked until you want it. Version 0.1.1 and older have no such button: download once more by hand.
+
 ## Use
 
 - **Tap the logo** to start a call: speak, it answers aloud, speak again. Tap again (or say *bye*) to end it.

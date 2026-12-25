@@ -39,6 +39,7 @@ header{display:flex;align-items:center;gap:2px;padding:10px 8px 6px 16px}
 #status{font-weight:600;font-size:17px;margin-top:8px}
 #hint{color:var(--dim);font-size:13px;min-height:20px}
 .go{background:var(--grad);color:#fff;font-weight:600;border-radius:12px;padding:10px 16px}
+.out{border:1.5px solid var(--bad);color:var(--bad);font-weight:600;border-radius:12px;padding:8px 16px}.out:hover{background:var(--bad);color:var(--bg)}
 .plain{background:var(--soft);border-radius:12px;padding:9px 14px}.plain:hover{background:var(--line)}
 #log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px;padding:8px 16px;min-height:0;scrollbar-width:thin;user-select:text}
 #log>*{overflow-wrap:anywhere;white-space:pre-wrap;animation:rise .25s ease-out;flex:none}
@@ -55,7 +56,9 @@ header{display:flex;align-items:center;gap:2px;padding:10px 8px 6px 16px}
 #settings{flex:1;overflow:auto;padding:6px 16px 14px;display:flex;flex-direction:column;gap:14px;animation:rise .2s ease-out}
 #settings label{display:flex;flex-direction:column;gap:4px;color:var(--dim);font-size:13px}
 #settings select,#settings input{background:var(--soft);color:var(--ink);border-radius:11px;padding:9px 11px;font-size:15px}
+#settings .check{flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:15px;cursor:pointer}.check input{width:18px;height:18px;flex:none;accent-color:var(--brand)}
 #settings option{background:var(--bg)}
+#who{margin:0;font-weight:600}#sign{margin-top:8px}
 .note{color:var(--dim);font-size:13px;margin:0}
 .small header,.small #log,.small #form,.small #hint,.small #install,.small #confirm,.small #settings{display:none}
 .small .stage{display:flex!important;flex-direction:row;height:100vh;padding:8px 12px;gap:12px;text-align:left}
@@ -82,11 +85,12 @@ header{display:flex;align-items:center;gap:2px;padding:10px 8px 6px 16px}
   <label><span id="l_language"></span><select id="language"><option value="te">తెలుగు</option><option value="en">English</option></select></label>
   <label><span id="l_voice"></span><select id="voice"><option value="woman"></option><option value="man"></option><option value="off"></option></select></label>
   <label><span id="l_provider"></span><select id="provider"><option value="chatgpt">ChatGPT</option><option value="deepseek">DeepSeek API</option></select></label>
-  <div id="chatgpt"><button id="sign"></button><p id="email" class="note"></p></div>
+  <div id="chatgpt"><p id="who" hidden></p><p id="email" class="note"></p><button id="sign"></button></div>
   <label id="modelrow"><span id="l_model"></span><select id="model"></select></label>
   <form id="keyform" class="row"><input id="key" type="password" autocomplete="off" spellcheck="false" aria-label="DeepSeek API key"><button id="savekey" class="go" style="flex:none"></button></form>
   <p id="privacy" class="note"></p>
-  <p class="note">Mantra by NighaTech</p>
+  <label class="check"><input type="checkbox" id="auto_update"><span id="l_auto"></span></label>
+  <div><button id="update" class="plain"></button><p id="version" class="note" role="status"></p></div>
 </div>
 <div id="confirm" role="alertdialog" aria-labelledby="reason" aria-describedby="detail" hidden>
   <div id="reason"></div><div id="detail"></div>
@@ -95,9 +99,9 @@ header{display:flex;align-items:center;gap:2px;padding:10px 8px 6px 16px}
 <form id="form"><input id="text" autocomplete="off"><button id="send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
 <script>
 const words = {
-te:{idle:"నొక్కి మాట్లాడండి",starting:"సిద్ధమవుతున్నాను…",working:"పని చేస్తున్నాను…",listening:"వింటున్నాను…",transcribing:"అర్థం చేసుకుంటున్నాను…",speaking:"చెబుతున్నాను…",signing_in:"బ్రౌజర్‌లో లాగిన్ పూర్తి చేయండి",downloading:"డౌన్‌లోడ్ అవుతోంది",
+te:{idle:"నొక్కి మాట్లాడండి",starting:"సిద్ధమవుతున్నాను…",working:"పని చేస్తున్నాను…",listening:"వింటున్నాను…",transcribing:"అర్థం చేసుకుంటున్నాను…",speaking:"చెబుతున్నాను…",signing_in:"బ్రౌజర్‌లో లాగిన్ పూర్తి చేయండి",downloading:"డౌన్‌లోడ్ అవుతోంది",checking:"అప్‌డేట్ ఉందేమో చూస్తున్నాను…",check_update:"అప్‌డేట్ ఉందా చూడు",l_auto:"Mantra తెరిచినప్పుడు తనే అప్‌డేట్ అవ్వాలి",get_update:"{0}కు అప్‌డేట్ చేయి",newest:"మీ దగ్గర ఉన్నదే కొత్తది.",wrong_clock:"ఈ కంప్యూటర్ టైం లేదా తేదీ తప్పుగా ఉంది. Windows సెట్టింగ్స్‌లో సరిచేసి మళ్ళీ లాగిన్ అవ్వండి.",
 h_idle:"లేదా {0} పట్టుకుని మాట్లాడండి",h_call:"ముగించడానికి లోగో నొక్కండి",h_hold:"వదిలితే పని మొదలవుతుంది",h_busy:"ఆపడానికి Esc లేదా లోగో నొక్కండి",
-sign_in:"Continue with ChatGPT",sign_out:"సైన్ అవుట్",signed_out:"యాప్ తెరవడం లాంటి సులభమైన పనులకు లాగిన్ అక్కర్లేదు.",save:"సేవ్",key_new:"DeepSeek API key",key_saved:"key సేవ్ అయింది",
+sign_in:"Continue with ChatGPT",sign_out:"లాగ్అవుట్",signed_in:"✓ ChatGPTతో లాగిన్ అయ్యారు",signed_out:"యాప్ తెరవడం లాంటి సులభమైన పనులకు లాగిన్ అక్కర్లేదు.",save:"సేవ్",key_new:"DeepSeek API key",key_saved:"key సేవ్ అయింది",
 install:"వాయిస్ సెటప్ (305 MB)",ask:"ఇక్కడ రాయండి…",send:"చేయి",yes:"అనుమతించు",no:"వద్దు",orb:"మాట్లాడు",gear:"సెట్టింగ్స్",shrink:"చిన్నదిగా చేయి",hide:"దాచు",close:"మూసేయి",grow:"పెద్దదిగా చేయి",
 l_language:"భాష",l_voice:"జవాబు చెప్పే గొంతు",l_provider:"కష్టమైన పనులకు AI",l_model:"మోడల్",woman:"ఆడ గొంతు",man:"మగ గొంతు",off:"గొంతు వద్దు",
 examples:["నోట్‌ప్యాడ్ తెరువు","టైం ఎంత","కిందికి స్క్రోల్ చేయి","ఏం చేయగలవు"],
@@ -105,9 +109,9 @@ privacy:"మీ గొంతు ఈ కంప్యూటర్ దాటి వ
 done_offline:"చేశాను.",not_done:"సరే, చేయలేదు.",bye:"సరే, ఉంటాను.",stopped:"ఆపేశాను.",failed:"ఆ పని కాలేదు.",nothing_heard:"ఏమీ వినపడలేదు. మళ్ళీ చెప్పండి.",need_key:"ఈ పనికి AI కావాలి. సెట్టింగ్స్‌లో DeepSeek key ఇవ్వండి.",need_sign_in:"ఈ పనికి AI కావాలి. సెట్టింగ్స్‌లో ChatGPTతో లాగిన్ అవ్వండి.",need_voice:"ముందు వాయిస్ సెటప్ నొక్కండి.",
 help:"యాప్‌లు తెరవగలను, స్క్రోల్ చేయగలను, గూగుల్‌లో, యూట్యూబ్‌లో వెతకగలను, టైప్ చేయగలను, బటన్లు నొక్కగలను, సౌండ్ మార్చగలను, టైం చెప్పగలను. కష్టమైన పనులకు AI కావాలి.",
 risky_click:"దీన్ని నొక్కమంటారా?",unknown_click:"ఇక్కడ ఏముందో తెలియలేదు. నొక్కమంటారా?",unknown_field:"ఇది ఎక్కడ టైప్ అవుతుందో ఖచ్చితంగా తెలియదు. టైప్ చేయమంటారా?",type_enter:"ఇందులో Enter లేదా Tab ఉంది, పంపబడవచ్చు. టైప్ చేయమంటారా?",type_shell:"ఇది కమాండ్ విండో. టైప్ చేయమంటారా?",keys:"ఈ కీలు నొక్కమంటారా?",open_shell:"ఈ సిస్టమ్ యాప్ తెరవమంటారా?",long_url:"ఈ పొడవైన లింక్ తెరవమంటారా?"},
-en:{idle:"Tap and talk",starting:"Getting ready…",working:"Working…",listening:"Listening…",transcribing:"Understanding…",speaking:"Speaking…",signing_in:"Finish signing in in your browser",downloading:"Downloading",
+en:{idle:"Tap and talk",starting:"Getting ready…",working:"Working…",listening:"Listening…",transcribing:"Understanding…",speaking:"Speaking…",signing_in:"Finish signing in in your browser",downloading:"Downloading",checking:"Looking for an update…",check_update:"Check for an update",l_auto:"Update by itself when Mantra opens",get_update:"Update to {0}",newest:"You have the newest version.",wrong_clock:"The time or date on this computer is wrong. Correct it in Windows settings and sign in again.",
 h_idle:"or hold {0} and talk",h_call:"Tap the logo to end",h_hold:"Let go to start",h_busy:"Esc or the logo stops it",
-sign_in:"Continue with ChatGPT",sign_out:"Sign out",signed_out:"Simple tasks such as opening apps need no sign-in.",save:"Save",key_new:"DeepSeek API key",key_saved:"Key saved",
+sign_in:"Continue with ChatGPT",sign_out:"Log out",signed_in:"✓ Signed in with ChatGPT",signed_out:"Simple tasks such as opening apps need no sign-in.",save:"Save",key_new:"DeepSeek API key",key_saved:"Key saved",
 install:"Set up voice (200 MB)",ask:"Type here…",send:"Do it",yes:"Allow",no:"No",orb:"Talk",gear:"Settings",shrink:"Make small",hide:"Hide",close:"Close",grow:"Make big",
 l_language:"Language",l_voice:"Voice for answers",l_provider:"AI for harder tasks",l_model:"Model",woman:"Woman",man:"Man",off:"No voice",
 examples:["Open Notepad","What time is it","Scroll down","What can you do"],
@@ -199,16 +203,20 @@ function update(change) {
   $("chatgpt").hidden = !chat; $("keyform").hidden = chat;
   $("modelrow").hidden = !chat || !state.models.length;
   $("model").replaceChildren(...state.models.map(([v, n]) => new Option(n, v, false, v === state.model)));
+  $("who").hidden = !state.signed_in; $("who").textContent = t.signed_in;
   $("email").textContent = state.signed_in ? state.email : t.signed_out;
-  $("sign").textContent = state.signed_in ? t.sign_out : t.sign_in; $("sign").className = state.signed_in ? "plain" : "go";
+  $("sign").textContent = state.signed_in ? t.sign_out : t.sign_in; $("sign").className = state.signed_in ? "out" : "go";
   $("key").placeholder = state.has_key ? t.key_saved : t.key_new; $("savekey").textContent = t.save;
   $("privacy").textContent = t.privacy.replace("{0}", chat ? "OpenAI" : "DeepSeek");
+  $("auto_update").checked = !!state.auto_update; $("l_auto").textContent = t.l_auto;
+  $("update").textContent = state.update ? t.get_update.replace("{0}", state.update) : t.check_update;
+  $("version").textContent = `Mantra ${state.version || ""} by NighaTech. ` + (phase === "checking" ? t.checking : phase === "downloading" ? `${t.downloading} ${state.progress || 0}%` : state.update === "" ? t.newest : "");
   $("install").hidden = state.voice_ready !== false || !free(); $("install").textContent = t.install;
   // Load the Telugu voice before it is needed.
   const warm = !state.english && state.voice_ready && state.voice !== "off" && (state.voice || "woman");
   if (warm && warm !== state.warm) { state.warm = warm; post({do:"say", id:0, text:"", man:warm === "man"}); }
   $("text").placeholder = $("text").ariaLabel = t.ask;
-  for (const id of ["language","voice","provider","model","sign","savekey","install","send"]) $(id).disabled = !free();
+  for (const id of ["language","voice","provider","model","sign","savekey","install","auto_update","update","send"]) $(id).disabled = !free();
   $("confirm").hidden = !state.confirm;
   if (state.confirm) {
     $("reason").textContent = t[state.confirm.reason]; $("detail").textContent = state.confirm.detail;
@@ -227,6 +235,8 @@ $("shrink").onclick = () => small(true); $("grow").onclick = () => small(false);
 $("hide").onclick = () => post({do:"hide"}); $("close").onclick = () => post({do:"close"});
 for (const id of ["top","stage"]) $(id).onpointerdown = e => { if (e.button === 0 && !e.target.closest("button")) post({do:"drag"}); };
 $("sign").onclick = () => post({do: state.signed_in ? "sign_out" : "sign_in"});
+$("auto_update").onchange = e => post({do:"set", name:"auto_update", value: e.target.checked ? "on" : "off"});
+$("update").onclick = () => post({do: state.update ? "update" : "check_update"});
 $("install").onclick = () => post({do:"install_voice"});
 for (const id of ["language","voice","provider","model"]) $(id).onchange = e => post({do:"set", name:id, value:e.target.value});
 $("keyform").onsubmit = e => { e.preventDefault(); if ($("key").value.trim()) post({do:"key", value:$("key").value}); $("key").value = ""; };

@@ -9,6 +9,7 @@ mod mouth;
 mod safety;
 mod store;
 mod telugu;
+mod update;
 mod voice;
 
 use std::fs::{self, File};
@@ -25,7 +26,7 @@ use serde_json::{Value, json};
 use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-use tao::platform::windows::WindowExtWindows;
+use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::{Icon, Window, WindowBuilder};
 use wry::{NewWindowResponse, WebContext, WebViewBuilder};
 
@@ -40,8 +41,15 @@ pub const APP_NAME: &str = "Mantra";
 pub const APP_ID: &str = "mantra";
 const KEY_FILE: &str = "deepseek.bin";
 
+/// Antivirus programs and offices that check web traffic use a certificate only Windows knows.
+pub fn windows_trust() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build()
+}
+
 enum Ui {
     Show(Value),
+    /// Close, and start this program instead.
+    Restart(std::path::PathBuf),
     HotKey(bool),
     Ipc(String),
 }
@@ -53,6 +61,8 @@ enum Job {
     Key(String),
     Set(String, String),
     InstallVoice,
+    CheckUpdate,
+    Update,
     Call,
     Run(String),
     Heard(Result<Vec<f32>, String>),
@@ -66,6 +76,8 @@ struct Prefs {
     english: bool,
     /// "off", "man", or anything else for the woman's voice.
     voice: String,
+    /// Look for a newer version at every start and install it.
+    auto_update: bool,
 }
 
 struct Worker {
@@ -78,6 +90,8 @@ struct Worker {
     ear: Option<Ear>,
     desk: Option<Desktop>,
     talk: agent::Talk,
+    /// None until asked; then the newer release, if there is one.
+    update: Option<Option<update::Release>>,
 }
 
 impl Worker {
@@ -91,6 +105,8 @@ impl Worker {
             "signed_in": self.account.signed_in(), "email": self.account.email, "has_key": self.key.is_some(),
             "models": self.models, "model": self.prefs.model, "voice": self.prefs.voice, "phase": "idle",
             "voice_ready": voice::ready(self.prefs.english), "call": self.ctl.call.load(SeqCst),
+            "auto_update": self.prefs.auto_update, "version": env!("CARGO_PKG_VERSION"),
+            "update": self.update.as_ref().map(|u| u.as_ref().map_or("", |r| &r.version)),
         }));
     }
 
@@ -171,6 +187,19 @@ impl Worker {
         Ok(())
     }
 
+    fn install_update(&self) -> Result<(), String> {
+        let Some(Some(release)) = &self.update else { return Ok(()) };
+        self.show(json!({"phase":"downloading","progress":0}));
+        let last = std::cell::Cell::new(0);
+        let path = update::install(release, &self.ctl.stop, &|p| {
+            if last.replace(p) != p {
+                self.show(json!({"progress":p}));
+            }
+        })?;
+        let _ = self.ui.send_event(Ui::Restart(path));
+        Ok(())
+    }
+
     fn save_prefs(&self) -> Result<(), String> {
         let text = serde_json::to_vec(&self.prefs).map_err(|e| e.to_string())?;
         fs::write(store::dir()?.join("prefs.json"), text).map_err(|e| e.to_string())
@@ -227,6 +256,17 @@ impl Worker {
                 self.state();
                 self.show(json!({"phase":"starting"}));
                 std::thread::spawn(desktop::apps);
+                // Not right after an update: a wrongly numbered release would restart the app for ever.
+                if self.prefs.auto_update && !after_update() {
+                    // No internet is no reason to bother anybody. The button shows problems.
+                    if let Ok(found @ Some(_)) = update::check() {
+                        self.update = Some(found);
+                        if self.install_update().is_ok() {
+                            return Ok(());
+                        }
+                        self.show(json!({"phase":"starting"}));
+                    }
+                }
                 if self.account.signed_in() && self.prefs.provider == Provider::ChatGpt {
                     let _ = self.load_models(); // offline it can wait until it is needed
                 }
@@ -260,6 +300,7 @@ impl Worker {
                         self.warm()?;
                     }
                     "voice" => self.prefs.voice = value,
+                    "auto_update" => self.prefs.auto_update = value == "on",
                     _ => return Ok(()),
                 }
                 self.save_prefs()?;
@@ -274,6 +315,11 @@ impl Worker {
                 })?;
                 self.warm()?;
             }
+            Job::CheckUpdate => {
+                self.show(json!({"phase":"checking"}));
+                self.update = Some(update::check()?);
+            }
+            Job::Update => self.install_update()?,
             Job::Call => {
                 if !voice::ready(self.prefs.english) {
                     return Err("need_voice".into());
@@ -296,6 +342,7 @@ impl Worker {
             let result = self.job(job);
             self.ctl.end();
             if let Err(e) = result {
+                self.show(json!({"settings":false})); // they hide the place where problems are shown
                 self.tell("error", &e);
             }
             self.state();
@@ -321,10 +368,15 @@ fn start_worker(ctl: Arc<Control>, ui: EventLoopProxy<Ui>, jobs: Receiver<Job>) 
             ear: None,
             desk,
             talk: Vec::new(),
+            update: None,
         };
         worker.run(jobs)
     });
     Ok(())
+}
+
+fn after_update() -> bool {
+    std::env::args().any(|a| a == update::AFTER_UPDATE)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -338,9 +390,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Two copies would race to refresh the same sign-in.
     let lock = File::create(store::dir()?.join("lock"))?;
-    if lock.try_lock().is_err() {
+    if after_update() {
+        lock.lock()?;
+    } else if lock.try_lock().is_err() {
         return Ok(());
     }
+    update::clean();
     let events = EventLoopBuilder::<Ui>::with_user_event().build();
     let ctl = Control::start();
     let (jobs, inbox) = channel::<Job>();
@@ -359,6 +414,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_resizable(false)
         .with_decorations(false)
         .with_window_icon(icon())
+        .with_taskbar_icon(icon())
         .with_always_on_top(true)
         // Left out of screenshots, the agent's included. A developer may need to see it.
         .with_content_protection(!(cfg!(debug_assertions) && std::env::var_os("MANTRA_VISIBLE").is_some()))
@@ -413,6 +469,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 *flow = ControlFlow::Exit;
             }
             Event::UserEvent(Ui::Show(v)) => show(v),
+            Event::UserEvent(Ui::Restart(path)) => {
+                let _ = std::process::Command::new(path).arg(update::AFTER_UPDATE).spawn();
+                ctl.halt();
+                *flow = ControlFlow::Exit;
+            }
             Event::UserEvent(Ui::HotKey(down)) => talk_key(down, &ctl, &mut recorder, &jobs, &levels, &show),
             Event::UserEvent(Ui::Ipc(text)) => {
                 let v: Value = serde_json::from_str(&text).unwrap_or_default();
@@ -453,6 +514,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "key" => Job::Key(text("value")),
                     "set" => Job::Set(text("name"), text("value")),
                     "install_voice" => Job::InstallVoice,
+                    "check_update" => Job::CheckUpdate,
+                    "update" => Job::Update,
                     "call" => Job::Call,
                     "run" => Job::Run(text("text")),
                     _ => return,

@@ -193,7 +193,7 @@ pub fn install(english: bool, stop: &AtomicBool, progress: &dyn Fn(u64)) -> Resu
     for a in pack.archives {
         if !d.join(a.folder).is_dir() {
             let zip = d.join(a.from.file);
-            fetch(&a.from, &zip, stop, &|n| progress((done + n) * 100 / total))?;
+            fetch(a.from.url, a.from.size, a.from.sha256, &zip, stop, &|n| progress((done + n) * 100 / total))?;
             unpack(&zip, a, &d)?;
             let _ = fs::remove_file(&zip);
         }
@@ -201,7 +201,7 @@ pub fn install(english: bool, stop: &AtomicBool, progress: &dyn Fn(u64)) -> Resu
     }
     for f in pack.files {
         if !have(f, &d) {
-            fetch(f, &d.join(f.file), stop, &|n| progress((done + n) * 100 / total))?;
+            fetch(f.url, f.size, f.sha256, &d.join(f.file), stop, &|n| progress((done + n) * 100 / total))?;
         }
         done += f.size;
     }
@@ -220,15 +220,23 @@ fn unpack(zip: &Path, archive: &Archive, d: &Path) -> Result<(), String> {
     fs::rename(&part, d.join(archive.folder)).map_err(|e| e.to_string())
 }
 
-fn fetch(what: &Download, to: &Path, stop: &AtomicBool, progress: &dyn Fn(u64)) -> Result<(), String> {
+pub fn fetch(
+    url: &str,
+    size: u64,
+    sha256: &str,
+    to: &Path,
+    stop: &AtomicBool,
+    progress: &dyn Fn(u64),
+) -> Result<(), String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
+        .tls_config(crate::windows_trust())
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .build()
         .into();
-    let r = agent.get(what.url).call().map_err(|e| format!("Download: {e}"))?;
-    let mut from = r.into_body().into_reader().take(what.size + 1);
+    let r = agent.get(url).call().map_err(|e| format!("Download: {e}"))?;
+    let mut from = r.into_body().into_reader().take(size + 1);
     let part = d_part(to);
     let mut file = File::create(&part).map_err(|e| e.to_string())?;
     let (mut hash, mut done, mut buf) = (Sha256::new(), 0, vec![0; 1 << 16]);
@@ -247,7 +255,7 @@ fn fetch(what: &Download, to: &Path, stop: &AtomicBool, progress: &dyn Fn(u64)) 
     }
     drop(file);
     let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    if got != what.sha256 {
+    if got != sha256 {
         let _ = fs::remove_file(&part);
         return Err("The download does not match its checksum.".into());
     }

@@ -44,7 +44,8 @@ struct Tokens {
 #[derive(Deserialize)]
 struct TokenReply {
     access_token: String,
-    refresh_token: String,
+    /// Missing when plan use was not allowed.
+    refresh_token: Option<String>,
     id_token: Option<String>,
     expires_in: u64,
     scope: Option<String>,
@@ -54,8 +55,8 @@ struct TokenReply {
 struct Claims {
     sub: String,
     nonce: Option<String>,
-    #[serde(default)]
-    email: String,
+    /// Accounts made with a phone number may have none.
+    email: Option<String>,
 }
 
 fn now() -> u64 {
@@ -80,6 +81,7 @@ fn http() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .https_only(true)
+        .tls_config(crate::windows_trust())
         .timeout_global(Some(Duration::from_secs(30)))
         .build()
         .into()
@@ -115,13 +117,23 @@ impl Account {
         let url = self.authorize_url(&redirect, &state, &nonce, &verifier);
         webbrowser::open(url.as_str()).map_err(|e| format!("The browser did not open: {e}"))?;
 
-        let back = wait_for_callback(&listener, &state, cancel)?;
+        let back = wait_for_callback(&listener, &state, cancel).inspect_err(|_| {
+            // OpenAI shows a registration it no longer accepts only in the browser, so the next attempt
+            // starts afresh. Otherwise nobody could ever get past it.
+            if self.tokens.is_none() && self.client_id.take().is_some() {
+                self.subject.clear();
+                let _ = self.save();
+            }
+        })?;
         let client = match (&self.client_id, back.client_id) {
             (Some(saved), Some(new)) if *saved != new => return Err("OpenAI returned a different app ID.".into()),
             (Some(saved), _) => saved.clone(),
             (None, Some(new)) => new,
             (None, None) => return Err("OpenAI did not finish registering the app.".into()),
         };
+        // Kept even if the next step fails: OpenAI expects the same ID on the next attempt.
+        self.client_id = Some(client.clone());
+        self.save()?;
         let reply = token_request(&[
             ("grant_type", "authorization_code"),
             ("client_id", &client),
@@ -144,18 +156,17 @@ impl Account {
             self.save()?;
             return Err("That is a different ChatGPT account. Sign in once more to use it.".into());
         }
-        self.client_id = Some(client);
         self.subject = claims.sub;
-        self.email = claims.email;
+        self.email = claims.email.unwrap_or_default();
         let granted = reply.scope.unwrap_or_default().split(' ').any(|s| s == PLAN_SCOPE);
-        self.tokens = granted.then(|| Tokens {
+        self.tokens = reply.refresh_token.filter(|_| granted).map(|refresh| Tokens {
             id,
             access: reply.access_token,
-            refresh: reply.refresh_token,
+            refresh,
             expires_at: now() + reply.expires_in,
         });
         self.save()?;
-        if granted { Ok(()) } else { Err("ChatGPT plan use was not allowed for this app.".into()) }
+        if self.signed_in() { Ok(()) } else { Err("ChatGPT plan use was not allowed for this app.".into()) }
     }
 
     fn authorize_url(&self, redirect: &str, state: &str, nonce: &str, verifier: &str) -> Url {
@@ -204,7 +215,7 @@ impl Account {
                 self.tokens = Some(Tokens {
                     id,
                     access: r.access_token,
-                    refresh: r.refresh_token,
+                    refresh: r.refresh_token.unwrap_or_else(|| tokens.refresh.clone()),
                     expires_at: now() + r.expires_in,
                 });
                 self.save()?;
@@ -265,8 +276,12 @@ fn check_id_token(token: &str, client: &str) -> Result<Claims, String> {
 }
 
 fn verify_id_token(token: &str, client: &str, keys: &jsonwebtoken::jwk::JwkSet) -> Result<Claims, String> {
-    use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
-    let bad = |_| "OpenAI's identity reply could not be verified.".to_string();
+    use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, errors::Error, errors::ErrorKind};
+    let bad = |e: Error| match e.kind() {
+        // OpenAI made it seconds ago, so it is this computer that is wrong.
+        ErrorKind::ExpiredSignature => "wrong_clock".to_string(),
+        _ => format!("OpenAI's identity reply could not be verified: {e}"),
+    };
     let kid = decode_header(token).map_err(bad)?.kid.ok_or("The identity has no key ID.")?;
     let key = keys.find(&kid).ok_or("The identity uses an unknown key.")?;
     let mut rules = Validation::new(Algorithm::RS256);
@@ -290,7 +305,11 @@ fn parse_callback(target: &str, state: &str) -> Option<Result<Callback, String>>
         return None;
     }
     if let Some(e) = get("error") {
-        return Some(Err(if e == "access_denied" { "Sign-in was cancelled.".into() } else { format!("OpenAI: {e}") }));
+        if e == "access_denied" {
+            return Some(Err("Sign-in was cancelled.".into()));
+        }
+        let why: String = get("error_description").unwrap_or_default().chars().take(200).collect();
+        return Some(Err(format!("OpenAI: {e}. {why}")));
     }
     Some(get("code").map(|code| Callback { code, client_id: get("client_id") }).ok_or("OpenAI sent no code.".into()))
 }
@@ -399,6 +418,14 @@ mod tests {
         let (signed, signature) = token.rsplit_once('.').unwrap();
         let forged = format!("{signed}.{}", signature.chars().rev().collect::<String>());
         assert!(verify_id_token(&forged, "oaiapp_1", &keys).is_err());
+    }
+
+    #[test]
+    fn replies_without_email_or_refresh_token_are_understood() {
+        let claims: Claims = serde_json::from_str(r#"{"sub":"u","nonce":"n","email":null}"#).unwrap();
+        assert_eq!(claims.email, None);
+        let reply: TokenReply = serde_json::from_str(r#"{"access_token":"a","expires_in":3600}"#).unwrap();
+        assert!(reply.refresh_token.is_none());
     }
 
     #[test]
