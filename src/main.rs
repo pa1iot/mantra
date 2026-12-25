@@ -27,10 +27,10 @@ use auth::Account;
 use desktop::{Control, Desktop};
 use model::Provider;
 
-/// Shown to the person and to OpenAI. Change it before the first public sign-in.
-pub const APP_NAME: &str = "Voice Desktop";
+/// Shown to the person and registered with OpenAI at sign-in: keep it the same.
+pub const APP_NAME: &str = "Mantra";
 /// Names the data folder.
-pub const APP_ID: &str = "voice-desktop";
+pub const APP_ID: &str = "mantra";
 const KEY_FILE: &str = "deepseek.bin";
 
 enum Ui {
@@ -193,6 +193,14 @@ fn start_worker(ctl: Arc<Control>, ui: EventLoopProxy<Ui>, jobs: Receiver<Job>) 
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Before it had a name the app kept its data in "voice-desktop". If that copy
+    // is still open the move fails, and this one must not start with empty data.
+    if let Some(base) = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from) {
+        let (old, new) = (base.join("voice-desktop"), base.join(APP_ID));
+        if old.exists() && !new.exists() {
+            fs::rename(old, new)?;
+        }
+    }
     // Two copies would race to refresh the same sign-in.
     let lock = File::create(store::dir()?.join("lock"))?;
     if lock.try_lock().is_err() {
@@ -204,7 +212,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     start_worker(ctl.clone(), events.create_proxy(), inbox)?;
 
     let window = WindowBuilder::new()
-        .with_title(APP_NAME)
+        .with_title(format!("{APP_NAME} by NighaTech"))
         .with_inner_size(LogicalSize::new(400.0, 620.0))
         .with_min_inner_size(LogicalSize::new(320.0, 420.0))
         .with_always_on_top(true)

@@ -1974,6 +1974,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
+name = "mantra"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "cpal",
+ "enigo",
+ "getrandom 0.3.4",
+ "global-hotkey",
+ "image",
+ "jsonwebtoken",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tao",
+ "uiautomation",
+ "ureq",
+ "url",
+ "webbrowser",
+ "windows-sys 0.61.2",
+ "wry",
+ "xcap",
+]
+
+[[package]]
 name = "markup5ever"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3692,30 +3716,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "voice-desktop"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "cpal",
- "enigo",
- "getrandom 0.3.4",
- "global-hotkey",
- "image",
- "jsonwebtoken",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tao",
- "uiautomation",
- "ureq",
- "url",
- "webbrowser",
- "windows-sys 0.61.2",
- "wry",
- "xcap",
-]
 
 [[package]]
 name = "walkdir"

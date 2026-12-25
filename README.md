@@ -1,4 +1,4 @@
-# Voice Desktop (working name)
+# Mantra by NighaTech
 
 Control a Windows 11 desktop by voice or text, in Telugu or English. Written in Rust.
 
@@ -24,7 +24,7 @@ To stop: **Esc**, the Stop button, the talk shortcut, or just move the mouse.
   name, can get through. Watch it work.
 - Screenshots go to the AI service you chose while a command runs. Close private windows first.
   Voice is transcribed on this computer and the recording is deleted.
-- The sign-in and API key are encrypted for your Windows user (DPAPI) in `%LOCALAPPDATA%\voice-desktop`.
+- The sign-in and API key are encrypted for your Windows user (DPAPI) in `%LOCALAPPDATA%\mantra`.
 
 It cannot control windows that run as administrator.
 

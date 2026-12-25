@@ -178,7 +178,7 @@ mod tests {
         let mut desk = Desktop::new(ctl.clone()).unwrap();
         let uia = UIAutomation::new().unwrap();
         let find = |name: &str| uia.create_matcher().name(name).timeout(10_000).find_first().unwrap();
-        let form = find("VoiceDesktopTest");
+        let form = find("MantraTest");
         ctl.sleep(500).unwrap();
         let mut call = |name: &str, args: Value, allow: bool| {
             eprintln!("{name} {args}");
@@ -221,7 +221,7 @@ mod tests {
         // The model calls it "box"; Windows says "Delete all", so the person is asked.
         let (note, _, asked) = call("click", click("Delete all"), false);
         assert!(asked && note.contains("refused"), "{note}");
-        assert_eq!(form.get_name().unwrap(), "VoiceDesktopTest");
+        assert_eq!(form.get_name().unwrap(), "MantraTest");
         call("click", click("Test secret"), false);
         let (note, _, _) = call("type_text", json!({"text":"x"}), true);
         assert!(note.starts_with("Refused"), "{note}");
