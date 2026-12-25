@@ -309,6 +309,8 @@ fn start_worker(ctl: Arc<Control>, ui: EventLoopProxy<Ui>, jobs: Receiver<Job>) 
     let account = Account::load()?;
     // Windows ties the desktop tools to one thread, so the worker is made on its own.
     std::thread::spawn(move || {
+        // Before any listening: the microphone library sets a thread mode the desktop tools cannot start in.
+        let desk = Desktop::new(ctl.clone()).ok();
         let worker = Worker {
             ctl,
             ui,
@@ -317,7 +319,7 @@ fn start_worker(ctl: Arc<Control>, ui: EventLoopProxy<Ui>, jobs: Receiver<Job>) 
             prefs: prefs.unwrap_or_default(),
             models: Vec::new(),
             ear: None,
-            desk: None,
+            desk,
             talk: Vec::new(),
         };
         worker.run(jobs)

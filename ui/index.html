@@ -172,7 +172,7 @@ function line({who, text, say:id}) {
   $("log").append(el); el.scrollIntoView({block:"end"});
   while ($("log").children.length > 60) $("log").children[1].remove();
   if (who === "you") hush();
-  if (id) say(id, who === "error" && !t[text] ? t.failed : shown);
+  if (id) say(id, who === "error" && !t[text] && !state.english ? t.failed : shown);
 }
 function update(change) {
   if ("level" in change) return document.body.style.setProperty("--level", Math.min(1, change.level * 9).toFixed(2));

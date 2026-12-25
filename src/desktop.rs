@@ -307,8 +307,13 @@ impl Desktop {
         match action {
             Action::Click { x, y, .. } | Action::Scroll { x, y, .. } => {
                 let (x, y) = shot.to_screen(*x, *y)?;
-                // SAFETY: plain lookup by point.
-                let h = unsafe { WindowFromPoint(POINT { x, y }) };
+                // SAFETY: plain lookups. The page inside our window belongs to another process, its root does not.
+                let root = || unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) };
+                let mut h = root();
+                if pid_of(h) == std::process::id() {
+                    step_aside(h, shot);
+                    h = root();
+                }
                 if pid_of(h) == std::process::id() {
                     return Err("The assistant's own window covers that point. Reach it another way.".into());
                 }
@@ -422,6 +427,19 @@ impl Desktop {
         let there = (now.0 - x).abs() <= 2 && (now.1 - y).abs() <= 2;
         std::thread::sleep(Duration::from_millis(60)); // hover effects
         if there { self.ctl.check() } else { Err("Windows did not move the pointer there.".into()) }
+    }
+}
+
+/// Moves our window to the other side of the screen, off what is about to be clicked.
+fn step_aside(h: HWND, shot: &Shot) {
+    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    let right = shot.left + (shot.width as f64 * shot.scale) as i32;
+    // SAFETY: valid out pointer and our own window.
+    unsafe {
+        GetWindowRect(h, &mut r);
+        let on_the_right = r.left + r.right > shot.left + right;
+        let x = if on_the_right { shot.left + 16 } else { right - (r.right - r.left) - 16 };
+        SetWindowPos(h, std::ptr::null_mut(), x, r.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 }
 
