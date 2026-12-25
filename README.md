@@ -6,6 +6,13 @@ Control a Windows 11 desktop by voice or text, in Telugu or English. Written in 
 - **DeepSeek API**: paste your own key. DeepSeek bills you for what you use.
 - The app never switches between the two by itself.
 
+## Download
+
+Get `mantra.exe` from the [latest release](../../releases/latest). There is nothing to install. It is a first, early version.
+
+- The file is not signed, so Windows may warn about an unknown publisher. Compare its SHA-256 with the one on the release page.
+- Voice needs Microsoft's [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe). Many computers have it already.
+
 ## Use
 
 - **Tap the logo** to start a call: speak, it answers aloud, speak again. Tap again (or say *bye*) to end it.
